@@ -103,11 +103,7 @@ Los umbrales de las alarmas de CloudWatch (Sección 4.4) siguen la misma lógica
 
 La sección responde, en orden, a lo que pide la pauta: tipos de monitoreo, métricas de infraestructura con PromQL, instrumentación y logs, alarmas y notificaciones, FinOps y evidencias dinámicas.
 
-### 4.1 Arquitectura TO-BE
-
-![Arquitectura TO-BE de Andys Motors](docs/diagramas/arquitectura-andysmotors-tobe.png)
-
-Diagrama editable: [`docs/diagramas/arquitectura-andysmotors-tobe.drawio`](docs/diagramas/arquitectura-andysmotors-tobe.drawio). Versión vectorial: [`arquitectura-andysmotors-tobe.svg`](docs/diagramas/arquitectura-andysmotors-tobe.svg).
+### 4.1 Arquitectura de la solución
 
 La arquitectura es una EC2 `t3.medium` (Amazon Linux 2023, perfil `LabInstanceProfile`, 20 GiB gp3) que ejecuta tres grupos de componentes:
 

@@ -8,7 +8,7 @@ Este guion usa cifras del post-mortem y del diseño. Donde la cifra dependa de l
 
 - Presentación en PowerPoint (la pauta lo exige): [`presentacion-ejecutiva.pptx`](presentacion-ejecutiva.pptx), 12 diapositivas con el guion en las notas del orador. Antes de la defensa, insertar los GIFs y las capturas reales en las diapositivas 5 a 8; no depender de abrir el navegador ni AWS.
 - Los GIFs se incrustan en las diapositivas o se abren desde una carpeta local. Probar que se reproducen en el equipo de la defensa.
-- Tener a mano, abiertos en el visor de imágenes, `docs/diagramas/arquitectura-andysmotors-tobe.png`, `docs/diagramas/flujo-trazabilidad-aws.png` y las capturas `c08` a `c14`.
+- Tener a mano, abiertos en el visor de imágenes, `docs/diagramas/flujo-trazabilidad-aws.png` y las capturas `c08` a `c14`.
 - Ensayar con cronómetro. Si un bloque se pasa, se recorta el bloque 4 (detalle de Infraestructura), nunca el 5 (trazabilidad, 18 % de la nota) ni el 6 (FinOps).
 
 ## 2. Tabla de tiempos
@@ -17,7 +17,7 @@ Este guion usa cifras del post-mortem y del diseño. Donde la cifra dependa de l
 |---|---|---|---|---|
 | 1. Apertura y contexto | 1:30 | 1:30 | Diapositiva de título y resumen del incidente | 12 |
 | 2. Problema y SLA/SLO afectados | 1:30 | 3:00 | Tabla de SLA/SLO; semáforo | 10, 12 |
-| 3. Arquitectura y por qué | 2:00 | 5:00 | `arquitectura-andysmotors-tobe.png` | 11 |
+| 3. Arquitectura y por qué | 2:00 | 5:00 | Diapositiva de arquitectura (sin diagrama) | 11 |
 | 4. Dashboards de Grafana | 3:00 | 8:00 | GIFs 01 y 02; capturas PromQL `c03` a `c05` | 11, 13 |
 | 5. Trazabilidad y alarma en CloudWatch | 2:30 | 10:30 | `flujo-trazabilidad-aws.png`; capturas `c08` a `c14` | 10, 14 |
 | 6. Costos y FinOps | 2:30 | 13:00 | GIF 03; tabla de costos; ROI | 15, 16 |
@@ -51,7 +51,7 @@ Lo que hizo invisible la falla es que la infraestructura estaba sana. La CPU no 
 
 ### Bloque 3. Arquitectura y por qué (3:00 a 5:00)
 
-**Mostrar:** diagrama de arquitectura TO-BE.
+**Mostrar:** diapositiva con los tres componentes (EC2 con dos planos, monitoreo y CloudWatch) y el límite declarado.
 
 **Decir:**
 "La solución corre en una sola instancia EC2 `t3.medium`. Ahí están el caso con sus seis plataformas, el stack de Prometheus, Grafana y node_exporter, y el agente de CloudWatch. Elegí dos planos distintos a propósito.
