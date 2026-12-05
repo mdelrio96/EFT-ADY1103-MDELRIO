@@ -14,29 +14,13 @@ Tiempo total estimado: 4 a 5 horas, repartidas en dos sesiones del Learner Lab (
 
 El Learner Lab no deja crear roles IAM, así que GitHub no puede usar OIDC. La pipeline usa las credenciales temporales del laboratorio, guardadas como secretos, y hay que renovarlas en cada sesión. Los logs de Actions de un repositorio público son públicos: la pipeline enmascara el ID de cuenta, el ID de la instancia y la IP, y no publica la IP en el resumen.
 
-## Fase 0. Configuración única de GitHub (unos 20 minutos)
+## Fase 0. Antes de empezar (5 minutos, una sola vez)
 
-1. Obtener la IP pública del equipo: `curl -s https://checkip.amazonaws.com`. Se usa como `<ip>/32`.
-2. En GitHub, Settings > Secrets and variables > Actions, crear estos **secretos**:
+1. Obtener la IP pública del equipo abriendo https://checkip.amazonaws.com en el navegador. Anotar el número (por ejemplo `200.1.2.3`).
+2. Tener a mano: contraseña de Grafana (la eliges tú) y correo de soporte para las alarmas.
+3. Subir los workflows si aún no están en GitHub (ya están en `main`). Revisar en la pestaña **Actions** que **Validar configuración** esté en verde.
 
-   | Secreto | Valor |
-   |---|---|
-   | `IP_ADMIN` | `<ip>/32` del paso 1 |
-   | `GF_ADMIN_PASSWORD` | contraseña de Grafana (no la del ejemplo) |
-   | `CORREO_ALERTAS` | correo de soporte que recibirá las alarmas |
-   | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | se cargan en la fase 1 |
-
-3. En la misma pantalla, pestaña **Variables**, crear `RESPONSABLE` = `nombre.apellido` y, si la región no es `us-east-1`, `AWS_REGION`.
-4. Alternativa por consola, con GitHub CLI autenticado (`gh auth status`):
-
-   ```bash
-   gh secret set IP_ADMIN --body "$(curl -s https://checkip.amazonaws.com)/32"
-   gh secret set GF_ADMIN_PASSWORD        # pide el valor sin mostrarlo
-   gh secret set CORREO_ALERTAS
-   gh variable set RESPONSABLE --body "nombre.apellido"
-   ```
-
-5. Subir los cambios del repositorio (`git push`) y revisar en la pestaña Actions que **Validar configuración** termine en verde. Una captura de esa ejecución sirve como evidencia adicional de la pipeline (`c18-pipeline-validar.png`, opcional).
+Los datos de la EC2 no se cargan en GitHub antes de desplegar: se escriben en el formulario de la fase 2.
 
 ## Fase 1. Al iniciar cada sesión del Learner Lab (5 minutos)
 
@@ -50,12 +34,12 @@ El Learner Lab no deja crear roles IAM, así que GitHub no puede usar OIDC. La p
    gh secret set AWS_SESSION_TOKEN     --body "$(aws configure get aws_session_token)"
    ```
 
-4. Si la IP de la casa cambió desde la última vez, repetir el paso 1 de la fase 0 con `IP_ADMIN`.
+4. Si la IP de tu equipo cambió desde la última vez, usa la nueva en el campo `ip_admin` de la fase 2.
 5. AWS Details > Download PEM: guardar `labsuser.pem` fuera del repositorio (respaldo para SSH y para descargar evidencias).
 
 ## Fase 2. Despliegue por la pipeline (20 a 30 minutos, casi todo espera)
 
-1. Actions > **Desplegar infraestructura (Learner Lab)** > Run workflow > `accion = desplegar`.
+1. Actions > **Desplegar infraestructura (Learner Lab)** > Run workflow. Completar el formulario: `accion = desplegar`, `ip_admin` (paso 1 de la fase 0), `gf_password`, `correo_alertas` y `responsable` (formato `nombre.apellido`).
 2. Esperar el verde. Si falla en el primer paso, las credenciales vencieron: repetir la fase 1.
 3. Abrir el correo de `CORREO_ALERTAS` y **confirmar la suscripción de SNS**. Sin esto no llega el correo de la alarma y se pierde la captura `c13`.
 4. Consola de AWS > CloudFormation > `andys-eft-monitoreo` > Outputs: anotar la IP pública (no se sube al repositorio).
@@ -169,6 +153,6 @@ Al terminar, borrar la bitácora de prueba (`rm /opt/andys/eft/evidencias/bitaco
 |---|---|---|
 | El workflow falla en "Verificar sesión" | Credenciales del laboratorio vencidas | Fase 1, pasos 2 y 3 |
 | "Esperar arranque de la EC2" agota los intentos | El agente SSM no se registra con `LabInstanceProfile` | Entrar por SSH con `labsuser.pem`, revisar `/var/log/cloud-init-output.log` y ejecutar 01 a 04 a mano (README, sección 4.9) |
-| Grafana no abre | Cambió la IP del equipo | Actualizar `IP_ADMIN` y volver a ejecutar `desplegar` (actualiza el Security Group) |
+| Grafana no abre | Cambió la IP del equipo | Volver a ejecutar `desplegar` con la nueva `ip_admin` (actualiza el Security Group) |
 | Targets en `DOWN` | La red `demo_andys` no existe o el caso no levantó | `docker ps` y `docker network ls` en la EC2 |
 | No llega el correo de la alarma | Suscripción SNS sin confirmar | Confirmarla antes de simular; no se puede reconstruir después |

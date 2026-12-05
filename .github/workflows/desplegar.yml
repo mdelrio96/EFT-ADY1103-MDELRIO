@@ -34,6 +34,46 @@ on:
         type: string
         # Vacío por defecto.
         default: ""
+      # IP pública del equipo del estudiante, sin /32 (la obtiene en https://checkip.amazonaws.com).
+      ip_admin:
+        # Texto de ayuda en el formulario.
+        description: "IP pública de tu equipo, solo el número (ej. 200.1.2.3)"
+        # Campo libre.
+        type: string
+        # Obligatorio para desplegar.
+        required: false
+        # Vacío por defecto.
+        default: ""
+      # Contraseña de Grafana; se enmascara en el log.
+      gf_password:
+        # Texto de ayuda en el formulario.
+        description: "Contraseña de Grafana (no se muestra en el log)"
+        # Campo libre.
+        type: string
+        # Vacío por defecto.
+        required: false
+        # Vacío por defecto.
+        default: ""
+      # Correo que recibirá las alarmas de SNS.
+      correo_alertas:
+        # Texto de ayuda en el formulario.
+        description: "Correo de soporte para las alarmas"
+        # Campo libre.
+        type: string
+        # Vacío por defecto.
+        required: false
+        # Vacío por defecto.
+        default: ""
+      # Responsable de las etiquetas FinOps.
+      responsable:
+        # Texto de ayuda en el formulario.
+        description: "Responsable en formato nombre.apellido"
+        # Campo libre.
+        type: string
+        # Vacío por defecto.
+        required: false
+        # Vacío por defecto.
+        default: ""
 
 # Permisos mínimos del token de GitHub: solo leer el código.
 permissions:
@@ -75,6 +115,15 @@ jobs:
         # Acción oficial de checkout.
         uses: actions/checkout@v4
 
+      # Oculta la contraseña de Grafana en todo el log antes de usarla.
+      - name: Enmascarar contraseña
+        # Solo registra la máscara; no imprime el valor.
+        env:
+          # Valor recibido del formulario.
+          PASS: ${{ inputs.gf_password }}
+        # Pasa el valor a la máscara sin escribirlo en el log.
+        run: echo "::add-mask::${PASS}"
+
       # Carga las credenciales temporales del Learner Lab (Access key, Secret y Session token).
       - name: Credenciales del Learner Lab
         # Acción oficial de AWS para configurar credenciales.
@@ -114,12 +163,12 @@ jobs:
             --stack-name "${PILA}" \
             --template-file infra/ec2-monitoreo.yaml \
             --parameter-overrides \
-              "IpAdmin=${{ secrets.IP_ADMIN }}" \
+              "IpAdmin=${{ inputs.ip_admin }}" \
               "RamaEft=${GITHUB_SHA}" \
             --tags \
               Proyecto=AndysMotors-Observabilidad \
               Entorno=Laboratorio \
-              "Responsable=${{ vars.RESPONSABLE }}" \
+              "Responsable=${{ inputs.responsable }}" \
               CentroDeCostos=CC-TI-100 \
             --no-fail-on-empty-changeset
 
@@ -142,7 +191,7 @@ jobs:
         run: |
           # SecureString cifra el valor con la clave administrada de SSM; --overwrite permite redesplegar.
           aws ssm put-parameter --name "${PARAM_GRAFANA}" --type SecureString \
-            --value "${{ secrets.GF_ADMIN_PASSWORD }}" --overwrite > /dev/null
+            --value "${{ inputs.gf_password }}" --overwrite > /dev/null
 
       # Espera a que el agente SSM de la EC2 esté en línea y que el UserData haya terminado.
       - name: Esperar arranque de la EC2
@@ -176,9 +225,9 @@ jobs:
       - name: Configurar monitoreo (scripts 01 a 04)
         env:
           # Correo de soporte para la suscripción SNS (secreto: no se publica en el repo).
-          CORREO: ${{ secrets.CORREO_ALERTAS }}
-          # Responsable de los recursos (variable de repositorio).
-          RESPONSABLE: ${{ vars.RESPONSABLE }}
+          CORREO: ${{ inputs.correo_alertas }}
+          # Responsable de los recursos (campo del formulario).
+          RESPONSABLE: ${{ inputs.responsable }}
         run: |
           # Script que se enviará a la EC2; las variables de la EC2 se escapan con \$.
           cat > /tmp/configurar.sh <<EOF
