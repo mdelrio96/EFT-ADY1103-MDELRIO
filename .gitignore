@@ -1,0 +1,17 @@
+# Variables locales con contraseñas (Grafana): nunca se suben al repositorio.
+.env
+monitoring/.env
+# Cualquier archivo de credenciales del laboratorio.
+*credenciales*
+*.pem
+# Variables de Terraform que pueden contener contraseñas.
+*.tfvars
+# Archivos temporales de Python.
+__pycache__/
+*.pyc
+# PDF de la pauta oficial (material docente, no se redistribuye).
+*.pdf
+# Notas internas de trabajo (no forman parte de la entrega).
+recap.md
+# Pauta oficial en Markdown (material docente, no se redistribuye).
+eft_ady1103_monitoreo_y_observabilidad.md

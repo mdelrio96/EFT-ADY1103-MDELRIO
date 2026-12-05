@@ -1,0 +1,25 @@
+# Provisioning del datasource de Grafana: se crea solo al iniciar el contenedor.
+# Versión del formato de provisioning.
+apiVersion: 1
+# Lista de datasources a crear o actualizar.
+datasources:
+  # Nombre visible en Grafana.
+  - name: Prometheus
+    # Identificador fijo; los 3 dashboards lo referencian por este uid.
+    uid: prometheus
+    # Tipo de datasource.
+    type: prometheus
+    # Grafana hace las consultas desde el servidor (no desde el navegador).
+    access: proxy
+    # Dirección de Prometheus por DNS de la red "monitoreo".
+    url: http://prometheus:9090
+    # Se marca como datasource por defecto.
+    isDefault: true
+    # Impide que se modifique desde la interfaz (la fuente de verdad es este archivo).
+    editable: false
+    # Ajustes específicos del tipo Prometheus.
+    jsonData:
+      # Debe coincidir con el scrape_interval para que $__rate_interval calcule bien.
+      timeInterval: 10s
+      # Usa POST para consultas largas (las de pérdidas en CLP lo son).
+      httpMethod: POST

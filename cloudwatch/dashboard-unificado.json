@@ -1,0 +1,354 @@
+{
+  "start": "-PT3H",
+  "periodOverride": "inherit",
+  "widgets": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 8,
+      "height": 8,
+      "properties": {
+        "markdown": "## Andys Motors · Runbook INC\n| SLI | SLO | SLA |\n|---|---|---|\n| Disponibilidad no-5xx | ≥ 99,5 % | ≥ 99,0 % |\n| Latencia p95 | ≤ 2 s | ≤ 3 s |\n| Éxito agenda | ≥ 99 % | ≥ 98 % |\n\n1. Mirar *Estado de alarmas*.\n2. Agenda-Silenciosa en ALARM: cada evento ≈ CLP 279.720. Escalar a Agenda.\n3. Revisar *Eventos críticos* y seguir el `request_id`.\n4. Confirmar en Grafana (dashboard Negocio)."
+      }
+    },
+    {
+      "type": "alarm",
+      "x": 8,
+      "y": 0,
+      "width": 8,
+      "height": 4,
+      "properties": {
+        "alarms": [
+          "arn:aws:cloudwatch:${AWS_REGION}:${ACCOUNT_ID}:alarm:AndysMotors-Agenda-Silenciosa",
+          "arn:aws:cloudwatch:${AWS_REGION}:${ACCOUNT_ID}:alarm:AndysMotors-CRM-Oportunidades-Huerfanas",
+          "arn:aws:cloudwatch:${AWS_REGION}:${ACCOUNT_ID}:alarm:AndysMotors-Pagos-Fallidos",
+          "arn:aws:cloudwatch:${AWS_REGION}:${ACCOUNT_ID}:alarm:AndysMotors-Pagos-Lentos",
+          "arn:aws:cloudwatch:${AWS_REGION}:${ACCOUNT_ID}:alarm:AndysMotors-Pipeline-Logs",
+          "arn:aws:cloudwatch:${AWS_REGION}:${ACCOUNT_ID}:alarm:AndysMotors-FinOps-Ingesta-Logs"
+        ],
+        "title": "Estado de alarmas",
+        "sortBy": "stateUpdatedTimestamp"
+      }
+    },
+    {
+      "type": "metric",
+      "x": 16,
+      "y": 0,
+      "width": 8,
+      "height": 4,
+      "properties": {
+        "metrics": [
+          [
+            "AndysMotors",
+            "AgendamientosDescartados",
+            {
+              "label": "Agenda descartados"
+            }
+          ],
+          [
+            "AndysMotors",
+            "OportunidadesSinCliente",
+            {
+              "label": "Oportunidades huérfanas"
+            }
+          ],
+          [
+            "AndysMotors",
+            "PagosFallidos",
+            {
+              "label": "Pagos fallidos"
+            }
+          ],
+          [
+            "AndysMotors",
+            "PagosLentos",
+            {
+              "label": "Pagos > 3 s"
+            }
+          ],
+          [
+            "AndysMotors",
+            "ErroresAplicacion",
+            {
+              "label": "Errores de aplicación"
+            }
+          ]
+        ],
+        "region": "${AWS_REGION}",
+        "title": "Eventos de negocio en el rango",
+        "view": "singleValue",
+        "stat": "Sum",
+        "period": 60,
+        "stacked": false,
+        "setPeriodToTimeRange": true
+      }
+    },
+    {
+      "type": "metric",
+      "x": 8,
+      "y": 4,
+      "width": 8,
+      "height": 4,
+      "properties": {
+        "metrics": [
+          [
+            "AndysMotors",
+            "AgendamientosDescartados",
+            {
+              "label": "Descartados",
+              "color": "#d62728"
+            }
+          ]
+        ],
+        "region": "${AWS_REGION}",
+        "title": "Agendamientos descartados por minuto",
+        "view": "timeSeries",
+        "stat": "Sum",
+        "period": 60,
+        "stacked": false,
+        "annotations": {
+          "horizontal": [
+            {
+              "label": "Umbral alarma (1)",
+              "value": 1,
+              "color": "#d62728"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "metric",
+      "x": 16,
+      "y": 4,
+      "width": 8,
+      "height": 4,
+      "properties": {
+        "metrics": [
+          [
+            {
+              "expression": "100 * m1 / m2",
+              "label": "Pagos fallidos %",
+              "id": "e1"
+            }
+          ],
+          [
+            "AndysMotors",
+            "PagosFallidos",
+            {
+              "id": "m1",
+              "visible": false
+            }
+          ],
+          [
+            "AndysMotors",
+            "PagosTotales",
+            {
+              "id": "m2",
+              "visible": false
+            }
+          ]
+        ],
+        "region": "${AWS_REGION}",
+        "title": "Tasa de pagos fallidos (%)",
+        "view": "timeSeries",
+        "stat": "Sum",
+        "period": 60,
+        "stacked": false,
+        "annotations": {
+          "horizontal": [
+            {
+              "label": "Normal ~6 %",
+              "value": 6,
+              "color": "#ff7f0e"
+            },
+            {
+              "label": "Alarma 10 %",
+              "value": 10,
+              "color": "#d62728"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 8,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "metrics": [
+          [
+            {
+              "expression": "m1 * 279720 + m2 * 186480",
+              "label": "CLP perdidos",
+              "id": "e1"
+            }
+          ],
+          [
+            "AndysMotors",
+            "AgendamientosDescartados",
+            {
+              "id": "m1",
+              "visible": false
+            }
+          ],
+          [
+            "AndysMotors",
+            "OportunidadesSinCliente",
+            {
+              "id": "m2",
+              "visible": false
+            }
+          ]
+        ],
+        "region": "${AWS_REGION}",
+        "title": "Pérdida estimada desde logs (CLP por minuto)",
+        "view": "timeSeries",
+        "stat": "Sum",
+        "period": 60,
+        "stacked": false
+      }
+    },
+    {
+      "type": "log",
+      "x": 12,
+      "y": 8,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "query": "SOURCE '/andysmotors/plataformas' | filter mensaje = \"peticion atendida\" and ruta not in [\"/health\",\"/metrics\"] and mensaje != \"escenario de falla modificado\" | stats pct(duracion_ms, 95) as p95_ms by bin(1m), servicio",
+        "region": "${AWS_REGION}",
+        "title": "Latencia p95 por plataforma (ms, desde logs)",
+        "view": "timeSeries"
+      }
+    },
+    {
+      "type": "log",
+      "x": 0,
+      "y": 14,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "query": "SOURCE '/andysmotors/plataformas' | filter mensaje = \"peticion atendida\" and status >= 500 and ruta not in [\"/health\",\"/metrics\"] and mensaje != \"escenario de falla modificado\" | stats count(*) as e5xx by bin(1m), servicio",
+        "region": "${AWS_REGION}",
+        "title": "Respuestas 5xx por plataforma",
+        "view": "timeSeries"
+      }
+    },
+    {
+      "type": "log",
+      "x": 12,
+      "y": 14,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "query": "SOURCE '/andysmotors/plataformas' | filter mensaje = \"agendamiento descartado sin persistir\" | stats count(*) as perdidos by sucursal | sort perdidos desc",
+        "region": "${AWS_REGION}",
+        "title": "Agendamientos perdidos por sucursal",
+        "view": "bar"
+      }
+    },
+    {
+      "type": "log",
+      "x": 0,
+      "y": 20,
+      "width": 24,
+      "height": 6,
+      "properties": {
+        "query": "SOURCE '/andysmotors/plataformas' | filter nivel in [\"warn\",\"error\"] and mensaje != \"escenario de falla modificado\" | stats count(*) as eventos, min(@timestamp) as primero, max(@timestamp) as ultimo, latest(request_id) as ejemplo by servicio, nivel, mensaje | sort eventos desc",
+        "region": "${AWS_REGION}",
+        "title": "Eventos críticos (warn y error)",
+        "view": "table"
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 26,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "metrics": [
+          [
+            "AWS/EC2",
+            "CPUUtilization",
+            "InstanceId",
+            "${INSTANCE_ID}",
+            {
+              "stat": "Average",
+              "label": "CPU %"
+            }
+          ],
+          [
+            "CWAgent",
+            "mem_used_percent",
+            "InstanceId",
+            "${INSTANCE_ID}",
+            {
+              "stat": "Average",
+              "label": "Memoria %"
+            }
+          ],
+          [
+            "AndysMotors",
+            "AgendamientosDescartados",
+            {
+              "yAxis": "right",
+              "label": "Agenda descartados"
+            }
+          ]
+        ],
+        "region": "${AWS_REGION}",
+        "title": "CPU verde, negocio rojo",
+        "view": "timeSeries",
+        "stat": "Sum",
+        "period": 300,
+        "stacked": false
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 26,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "metrics": [
+          [
+            {
+              "expression": "(m1 / 1000) * 0.01",
+              "label": "USD",
+              "id": "e1"
+            }
+          ],
+          [
+            "AWS/Usage",
+            "CallCount",
+            "Type",
+            "API",
+            "Resource",
+            "PutMetricData",
+            "Service",
+            "CloudWatch",
+            "Class",
+            "None",
+            {
+              "id": "m1",
+              "visible": false,
+              "stat": "Sum"
+            }
+          ]
+        ],
+        "region": "${AWS_REGION}",
+        "title": "Costo API de métricas (USD, PutMetricData)",
+        "view": "timeSeries",
+        "stat": "Sum",
+        "period": 3600,
+        "stacked": false
+      }
+    }
+  ]
+}

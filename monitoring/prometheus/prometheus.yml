@@ -1,0 +1,107 @@
+# =============================================================================
+# prometheus.yml - Configuración de Prometheus para Andys Motors (EFT ADY1103)
+# Acciones correctivas: AC-1 (infraestructura), AC-2 (negocio), AC-3 (costos)
+# Prometheus corre en un contenedor unido a la red Docker del caso
+# (demo_andys) y a la red propia "monitoreo" (ver monitoring/docker-compose.yml).
+# =============================================================================
+
+# Bloque global: valores por defecto que heredan todos los jobs.
+global:
+  # Cada 10 s se leen todos los targets: 6 muestras por minuto dan un rate()[1m] estable.
+  scrape_interval: 10s
+  # Si un target tarda más de 5 s en responder /metrics, ese scrape se marca como fallido.
+  scrape_timeout: 5s
+  # Cada 10 s se evalúan las recording rules y las reglas de alerta.
+  evaluation_interval: 10s
+  # Etiquetas que se agregan a toda serie que salga de este Prometheus (federación o remote write).
+  external_labels:
+    # Proyecto al que pertenece la telemetría (coincide con el tag FinOps "Proyecto").
+    proyecto: andysmotors
+    # Entorno del despliegue (coincide con el tag FinOps "Entorno").
+    entorno: laboratorio
+
+# Archivos de reglas que se cargan al iniciar (montados por docker-compose).
+rule_files:
+  # Recording rules: RED, negocio, pérdidas en CLP y costos FinOps precalculados.
+  - /etc/prometheus/rules/andys-recording.yml
+  # Reglas de alerta: se ven en Status > Alerts y sirven para medir el MTTD del lado Prometheus.
+  - /etc/prometheus/rules/andys-alertas.yml
+
+# Lista de trabajos de recolección (cada job agrupa targets del mismo tipo).
+scrape_configs:
+
+  # --- Job 1: el propio Prometheus -------------------------------------------
+  # Nombre del job; queda como label job="prometheus" en las series.
+  - job_name: prometheus
+    # Targets definidos de forma estática (no hay descubrimiento dinámico en un solo servidor).
+    static_configs:
+      # Prometheus se lee a sí mismo para vigilar su salud (memoria, TSDB, scrapes fallidos).
+      - targets: ["localhost:9090"]
+
+  # --- Job 2: las 6 plataformas del caso -----------------------------------
+  # Nombre del job que agrupa las aplicaciones Node.js de Andys Motors.
+  - job_name: andys-plataformas
+    # Ruta donde cada plataforma publica sus métricas con prom-client.
+    metrics_path: /metrics
+    # Un bloque por plataforma para agregar la etiqueta "plataforma" a cada una.
+    static_configs:
+      # Sitio web público; el nombre DNS "web-api" lo resuelve Docker dentro de demo_andys.
+      - targets: ["web-api:8081"]
+        # Etiqueta adicional para filtrar por plataforma en Grafana.
+        labels: { plataforma: web }
+      # Catálogo de vehículos (stock), puerto 8082.
+      - targets: ["stock-api:8082"]
+        # Etiqueta de la plataforma stock.
+        labels: { plataforma: stock }
+      # Agendamiento de visitas: la plataforma que falló en silencio en el INC-2026-1114.
+      - targets: ["agenda-api:8083"]
+        # Etiqueta de la plataforma agenda.
+        labels: { plataforma: agenda }
+      # CRM de clientes y oportunidades comerciales, puerto 8084.
+      - targets: ["crm-api:8084"]
+        # Etiqueta de la plataforma crm.
+        labels: { plataforma: crm }
+      # Pagos de reservas, puerto 8085.
+      - targets: ["pagos-api:8085"]
+        # Etiqueta de la plataforma pagos.
+        labels: { plataforma: pagos }
+      # Simulador del proveedor externo de pagos, puerto 8086 (no pasa por HAProxy).
+      - targets: ["gateway-externo:8086"]
+        # Etiqueta de la plataforma gateway.
+        labels: { plataforma: gateway }
+
+  # --- Job 3: HAProxy (balanceador de borde) --------------------------------
+  # Nombre del job del balanceador.
+  - job_name: haproxy
+    # El exporter integrado de HAProxy 3.0 responde en /metrics del frontend "observabilidad".
+    metrics_path: /metrics
+    # Target estático del balanceador.
+    static_configs:
+      # "haproxy" es el nombre del servicio en la red demo_andys; 8404 es el puerto de métricas.
+      - targets: ["haproxy:8404"]
+        # Rol del componente, para distinguirlo de las plataformas en las consultas.
+        labels: { rol: borde }
+
+  # --- Job 4: node_exporter (métricas del sistema operativo de la EC2) -------
+  # Nombre del job de infraestructura del host.
+  - job_name: node
+    # Target estático del exporter del host.
+    static_configs:
+      # node_exporter corre con network_mode host; Prometheus lo alcanza por el gateway del host.
+      - targets: ["host.docker.internal:9100"]
+    # Reescritura de etiquetas antes de guardar las series.
+    relabel_configs:
+      # Se reemplaza "host.docker.internal:9100" por un nombre legible en los paneles.
+      - target_label: instance
+        # Valor fijo que identifica a la única EC2 del laboratorio.
+        replacement: ec2-andys
+
+  # --- Job 5: Grafana (opcional, salud del visualizador) ---------------------
+  # Nombre del job de Grafana.
+  - job_name: grafana
+    # Grafana publica sus propias métricas en /metrics.
+    metrics_path: /metrics
+    # Target estático de Grafana.
+    static_configs:
+      # "grafana" se resuelve en la red "monitoreo", que Prometheus comparte con Grafana.
+      - targets: ["grafana:3000"]

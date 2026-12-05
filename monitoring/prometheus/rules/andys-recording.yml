@@ -1,0 +1,228 @@
+# =============================================================================
+# andys-recording.yml - Recording rules de Andys Motors (EFT ADY1103)
+# Precalculan cada 10 s las consultas costosas (histogram_quantile, cocientes)
+# para que los 3 dashboards, las alertas y medir_mttd.py usen la MISMA lógica.
+# Convención de nombres: nivel:métrica:operación (recomendación de Prometheus).
+# Filtro común RED: se excluyen /metrics, /health y /admin/fallas porque no son
+# tráfico de clientes (el scrape y el chequeo de HAProxy inflarían el SLI).
+# =============================================================================
+
+# Lista de grupos de reglas; cada grupo se evalúa en su propio intervalo.
+groups:
+
+# -----------------------------------------------------------------------------
+# Grupo 1: parámetros económicos del post-mortem (sección 4.2)
+# Si Finanzas cambia un valor, se edita aquí y todos los paneles se actualizan.
+# -----------------------------------------------------------------------------
+  # Nombre del grupo de parámetros.
+  - name: andys-parametros
+    # Son constantes: basta evaluarlas una vez por minuto.
+    interval: 1m
+    # Reglas del grupo.
+    rules:
+      # Valor esperado de un agendamiento: margen CLP 1.332.000 x conversión 21 % = CLP 279.720.
+      - record: negocio:valor_agendamiento_clp
+        # vector() crea una serie constante sin etiquetas.
+        expr: vector(279720)
+      # Valor esperado de una oportunidad: CLP 1.332.000 x 14 % = CLP 186.480.
+      - record: negocio:valor_oportunidad_clp
+        # Serie constante con el valor de la oportunidad.
+        expr: vector(186480)
+      # Valor de una reserva pagada: CLP 1.332.000 x 85 % = CLP 1.132.200.
+      - record: negocio:valor_reserva_clp
+        # Serie constante con el valor de la reserva.
+        expr: vector(1132200)
+      # Tasa normal de rechazo de pagos (4 %), que no se cuenta como pérdida.
+      - record: negocio:tasa_rechazo_normal
+        # Serie constante con la tasa base.
+        expr: vector(0.04)
+      # Probabilidad de que el cliente abandone tras un pago fallido (22 %, post-mortem 4.3).
+      - record: negocio:prob_abandono_pago
+        # Serie constante con la probabilidad de abandono.
+        expr: vector(0.22)
+      # Fracción de agendamientos perdidos que NO se recuperaron con recontacto (272/486).
+      - record: negocio:factor_no_recuperado_agenda
+        # Serie constante con el factor de agenda.
+        expr: vector(0.5597)
+      # Fracción de oportunidades huérfanas sin recontacto (65/163 = 40 %).
+      - record: negocio:factor_no_recontacto_crm
+        # Serie constante con el factor de CRM.
+        expr: vector(0.40)
+      # Pérdida por minuto del incidente real: CLP 154.843.440 / 278 min (MTTR 4 h 38 min).
+      - record: negocio:perdida_incidente_por_minuto_clp
+        # Serie constante usada en el panel de punto de equilibrio.
+        expr: vector(556991)
+      # Tipo de cambio usado en todo el informe: 1 USD = CLP 950.
+      - record: finops:tipo_cambio_clp_usd
+        # Serie constante con el tipo de cambio.
+        expr: vector(950)
+
+# -----------------------------------------------------------------------------
+# Grupo 2: señales RED por plataforma (Rate, Errors, Duration) - AC-1
+# -----------------------------------------------------------------------------
+  # Nombre del grupo RED.
+  - name: andys-red
+    # Se evalúa al mismo ritmo que el scrape para no perder resolución.
+    interval: 10s
+    # Reglas del grupo.
+    rules:
+      # Tasa de peticiones de clientes por segundo y por plataforma (la "R" de RED).
+      - record: servicio:http_requests:rate1m
+        # Suma las tasas de todas las rutas de negocio agrupando por plataforma.
+        expr: sum by (servicio) (rate(http_requests_total{route!~"/metrics|/health|/admin/fallas"}[1m]))
+
+      # SLI de disponibilidad: fracción de respuestas que NO son 5xx en 5 minutos (la "E" de RED).
+      - record: servicio:http_disponibilidad:ratio_rate5m
+        # 1 menos (5xx / total). El "or ... * 0" crea un 0 cuando una plataforma no tiene 5xx,
+        # para que la división no desaparezca y la plataforma quede en 100 %.
+        expr: |
+          1 - (
+            (
+              sum by (servicio) (rate(http_requests_total{route!~"/metrics|/health|/admin/fallas", status_code=~"5.."}[5m]))
+              or
+              sum by (servicio) (rate(http_requests_total{route!~"/metrics|/health|/admin/fallas"}[5m])) * 0
+            )
+            /
+            sum by (servicio) (rate(http_requests_total{route!~"/metrics|/health|/admin/fallas"}[5m]))
+          )
+
+      # Latencia p95 por plataforma en ventana de 1 minuto (la "D" de RED, reacción rápida).
+      - record: servicio:http_latencia_p95:1m
+        # histogram_quantile interpola entre buckets; se agrupa por "le" y por plataforma.
+        expr: histogram_quantile(0.95, sum by (le, servicio) (rate(http_request_duration_seconds_bucket{route!~"/metrics|/health|/admin/fallas"}[1m])))
+
+      # Latencia p95 por plataforma en ventana de 5 minutos (vista estable para tablas).
+      - record: servicio:http_latencia_p95:5m
+        # Misma fórmula con una ventana más larga, menos ruidosa.
+        expr: histogram_quantile(0.95, sum by (le, servicio) (rate(http_request_duration_seconds_bucket{route!~"/metrics|/health|/admin/fallas"}[5m])))
+
+      # SLI complementario exacto: fracción de peticiones bajo 2,5 s (no hay bucket en 2 s ni 3 s).
+      - record: servicio:http_bajo_2_5s:ratio_rate5m
+        # Peticiones en el bucket le="2.5" divididas por el total de peticiones.
+        expr: |
+          sum by (servicio) (rate(http_request_duration_seconds_bucket{le="2.5", route!~"/metrics|/health|/admin/fallas"}[5m]))
+          /
+          sum by (servicio) (rate(http_request_duration_seconds_count{route!~"/metrics|/health|/admin/fallas"}[5m]))
+
+      # p95 de las llamadas salientes por origen y destino (aísla al proveedor externo lento).
+      - record: destino:dependencia_latencia_p95:1m
+        # Agrupa por plataforma que llama (servicio) y plataforma llamada (destino).
+        expr: histogram_quantile(0.95, sum by (le, servicio, destino) (rate(dependencia_request_duration_seconds_bucket[1m])))
+
+# -----------------------------------------------------------------------------
+# Grupo 3: SLI de negocio - AC-2
+# -----------------------------------------------------------------------------
+  # Nombre del grupo de negocio.
+  - name: andys-negocio
+    # Evaluación cada 10 s para detectar rápido la agenda silenciosa.
+    interval: 10s
+    # Reglas del grupo.
+    rules:
+      # Éxito de la agenda en 1 minuto: confirmados en BD / solicitados por clientes (SLO >= 99 %).
+      - record: negocio:agenda_exito:ratio_rate1m
+        # Cociente de tasas; con agenda_silenciosa los confirmados caen a 0 y el ratio a 0 %.
+        expr: sum(rate(agendamientos_confirmados_total[1m])) / sum(rate(agendamientos_solicitados_total[1m]))
+
+      # Éxito de la agenda en 5 minutos (vista estable para el semáforo).
+      - record: negocio:agenda_exito:ratio_rate5m
+        # Misma fórmula con ventana de 5 minutos.
+        expr: sum(rate(agendamientos_confirmados_total[5m])) / sum(rate(agendamientos_solicitados_total[5m]))
+
+      # Éxito de la agenda por sucursal (Santiago Centro, Providencia, Maipu, Concepcion, Vina del Mar).
+      - record: sucursal:agenda_exito:ratio_rate5m
+        # "or ... * 0" mantiene la sucursal en 0 % cuando no tiene ningún confirmado.
+        expr: |
+          (
+            sum by (sucursal) (rate(agendamientos_confirmados_total[5m]))
+            or
+            sum by (sucursal) (rate(agendamientos_solicitados_total[5m])) * 0
+          )
+          /
+          sum by (sucursal) (rate(agendamientos_solicitados_total[5m]))
+
+      # Vinculación de oportunidades en el CRM: oportunidades con cliente / oportunidades creadas.
+      - record: negocio:crm_vinculacion:ratio_rate5m
+        # Con crm_huerfano activo las vinculadas dejan de crecer y el ratio baja.
+        expr: sum(rate(oportunidades_vinculadas_total[5m])) / sum(rate(oportunidades_creadas_total[5m]))
+
+      # Tasa de pagos fallidos (rechazado + error) sobre el total de pagos.
+      - record: negocio:pagos_fallidos:ratio_rate5m
+        # Lo normal es ~5 % (4 % de rechazos + ~1 % de errores del proveedor por diseño).
+        expr: sum(rate(pagos_total{resultado=~"rechazado|error"}[5m])) / sum(rate(pagos_total[5m]))
+
+# -----------------------------------------------------------------------------
+# Grupo 4: valorización de pérdidas en CLP por segundo - AC-3
+# Los paneles multiplican por 60 (CLP/min) o por 3600 (CLP/hora).
+# -----------------------------------------------------------------------------
+  # Nombre del grupo de pérdidas.
+  - name: andys-perdidas
+    # Evaluación cada 10 s para que el contador de pérdida avance en vivo en la defensa.
+    interval: 10s
+    # Reglas del grupo.
+    rules:
+      # Pérdida por agendamientos no confirmados: (solicitados - confirmados) x CLP 279.720.
+      - record: perdida:agenda_clp:rate5m
+        # clamp_min evita valores negativos por desfase entre los dos contadores.
+        expr: clamp_min(sum(rate(agendamientos_solicitados_total[5m])) - sum(rate(agendamientos_confirmados_total[5m])), 0) * scalar(negocio:valor_agendamiento_clp)
+
+      # Pérdida por oportunidades huérfanas: (creadas - vinculadas) x CLP 186.480.
+      - record: perdida:crm_clp:rate5m
+        # scalar() convierte la constante en un número para multiplicar sin cruzar etiquetas.
+        expr: clamp_min(sum(rate(oportunidades_creadas_total[5m])) - sum(rate(oportunidades_vinculadas_total[5m])), 0) * scalar(negocio:valor_oportunidad_clp)
+
+      # Pérdida por pagos fallidos sobre la tasa normal: exceso x 22 % de abandono x CLP 1.132.200.
+      - record: perdida:pagos_clp:rate5m
+        # Fórmula del post-mortem 4.3: (fallidos - 4 % del total) x 0,22 x valor de la reserva.
+        expr: |
+          clamp_min(
+            sum(rate(pagos_total{resultado=~"rechazado|error"}[5m]))
+            - scalar(negocio:tasa_rechazo_normal) * sum(rate(pagos_total[5m])),
+            0
+          ) * scalar(negocio:prob_abandono_pago) * scalar(negocio:valor_reserva_clp)
+
+# -----------------------------------------------------------------------------
+# Grupo 5: costo mensual proyectado de la observabilidad (USD) - AC-7
+# Valores de docs/00-blueprint-eft.md §7.3 (us-east-1, precios del 2026-12-02).
+# -----------------------------------------------------------------------------
+  # Nombre del grupo FinOps.
+  - name: andys-finops
+    # Son constantes: basta evaluarlas cada 5 minutos.
+    interval: 5m
+    # Reglas del grupo; todas comparten nombre y se distinguen por la etiqueta "componente".
+    rules:
+      # EC2 t3.medium On-Demand: 730 h x USD 0,0418.
+      - record: finops:costo_mensual_usd
+        # Costo mensual de la instancia.
+        expr: vector(30.51)
+        # Etiqueta que identifica el componente en la tabla de costos.
+        labels: { componente: "EC2 t3.medium" }
+      # Volumen EBS gp3 de 20 GiB a USD 0,08 por GB-mes.
+      - record: finops:costo_mensual_usd
+        # Costo mensual del disco.
+        expr: vector(1.60)
+        # Etiqueta del componente.
+        labels: { componente: "EBS gp3 20 GiB" }
+      # CloudWatch Logs: ingesta 12,96 GB (USD 6,48) + almacenamiento 30 días (USD 0,06).
+      - record: finops:costo_mensual_usd
+        # Costo mensual de logs.
+        expr: vector(6.54)
+        # Etiqueta del componente.
+        labels: { componente: "CloudWatch Logs" }
+      # 10 métricas personalizadas (USD 3,00) + 7 métricas de alarma (USD 0,70).
+      - record: finops:costo_mensual_usd
+        # Costo mensual de métricas y alarmas.
+        expr: vector(3.70)
+        # Etiqueta del componente.
+        labels: { componente: "Metricas y alarmas" }
+      # 1 dashboard de CloudWatch (USD 3,00) + Logs Insights 30 GB escaneados (USD 0,15).
+      - record: finops:costo_mensual_usd
+        # Costo mensual de visualización administrada.
+        expr: vector(3.15)
+        # Etiqueta del componente.
+        labels: { componente: "Dashboard y Logs Insights" }
+      # SNS bajo la capa gratuita y software libre (Prometheus, Grafana, node_exporter).
+      - record: finops:costo_mensual_usd
+        # Sin costo directo.
+        expr: vector(0)
+        # Etiqueta del componente.
+        labels: { componente: "SNS y software OSS" }

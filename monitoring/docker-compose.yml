@@ -1,0 +1,144 @@
+# =============================================================================
+# docker-compose.yml - Stack de monitoreo de Andys Motors (EFT ADY1103, AC-1..AC-3)
+# Levanta Prometheus, Grafana y node_exporter en la MISMA EC2 t3.medium donde
+# corre el entorno del caso (ADY1103-Activities/Casos/AndysMotors/demo).
+# Requisito previo: el caso ya está arriba ("docker compose --profile todo up -d")
+# y existe la red "demo_andys" (verificar con: docker network ls | grep andys).
+# Uso: cd monitoring && cp .env.example .env && (editar .env) && docker compose up -d
+# =============================================================================
+
+# Definición de los contenedores del stack.
+services:
+
+  # --- Prometheus: recolección y almacenamiento de métricas -----------------
+  prometheus:
+    # Imagen oficial con versión fija para que el despliegue sea repetible.
+    image: prom/prometheus:v3.1.0
+    # Nombre fijo del contenedor, usado por los scripts y por "docker logs".
+    container_name: andys-prometheus
+    # Se reinicia solo si el proceso cae, salvo que se detenga a mano.
+    restart: unless-stopped
+    # Argumentos de arranque de Prometheus.
+    command:
+      # Ruta del archivo de configuración dentro del contenedor.
+      - --config.file=/etc/prometheus/prometheus.yml
+      # Carpeta donde se guarda la base de series de tiempo (TSDB).
+      - --storage.tsdb.path=/prometheus
+      # Rotación por tiempo: se borran datos de más de 15 días (IL 2.1).
+      - --storage.tsdb.retention.time=15d
+      # Rotación por tamaño: tope de 2 GB para no llenar el disco de 20 GiB.
+      - --storage.tsdb.retention.size=2GB
+      # Permite recargar la configuración con POST /-/reload sin reiniciar.
+      - --web.enable-lifecycle
+    # Archivos montados desde el repositorio en modo solo lectura.
+    volumes:
+      # Configuración principal de scrape.
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Recording rules y reglas de alerta.
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      # Volumen con nombre para que las métricas sobrevivan a un reinicio del contenedor.
+      - prometheus_data:/prometheus
+    # Prometheus se une a dos redes.
+    networks:
+      # Red propia del stack, compartida con Grafana.
+      - monitoreo
+      # Red externa del caso, para resolver web-api, agenda-api, haproxy, etc. por DNS.
+      - demo_andys
+    # Agrega al /etc/hosts del contenedor el nombre que apunta al host (para node_exporter).
+    extra_hosts:
+      # "host-gateway" lo traduce Docker a la IP del host en el puente.
+      - "host.docker.internal:host-gateway"
+    # Publica la interfaz web; el Security Group la abre solo hacia "Mi IP".
+    ports:
+      # Puerto del host : puerto del contenedor.
+      - "9090:9090"
+    # Límite de memoria para proteger a las 6 plataformas del caso en la t3.medium.
+    mem_limit: 768m
+
+  # --- Grafana: visualización de los 3 dashboards ---------------------------
+  grafana:
+    # Imagen OSS oficial con versión fija.
+    image: grafana/grafana-oss:11.4.0
+    # Nombre fijo del contenedor.
+    container_name: andys-grafana
+    # Reinicio automático ante caídas.
+    restart: unless-stopped
+    # Variables de entorno de Grafana (la contraseña viene del archivo .env, que no se versiona).
+    environment:
+      # Usuario administrador inicial.
+      GF_SECURITY_ADMIN_USER: ${GF_ADMIN_USER:-admin}
+      # Contraseña del administrador; sin valor por defecto para obligar a definirla en .env.
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_ADMIN_PASSWORD:?Definir GF_ADMIN_PASSWORD en monitoring/.env}
+      # Desactiva el registro de usuarios nuevos desde la pantalla de login.
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Zona horaria de los paneles; UTC para comparar con la bitácora (hora_real_utc).
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: utc
+      # Dashboard que se abre al entrar: el de negocio, que es el que mira la gerencia.
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/02-negocio.json
+      # Habilita el endpoint /metrics de Grafana para el job "grafana" de Prometheus.
+      GF_METRICS_ENABLED: "true"
+    # Archivos montados en solo lectura.
+    volumes:
+      # Provisioning: datasource de Prometheus y proveedor de dashboards.
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      # Los 3 dashboards en JSON generados por scripts/generar_dashboards.py.
+      - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
+      # Volumen con nombre para usuarios, preferencias y anotaciones.
+      - grafana_data:/var/lib/grafana
+    # Grafana solo necesita hablar con Prometheus.
+    networks:
+      # Red propia del stack.
+      - monitoreo
+    # Publica la interfaz web; el Security Group la abre solo hacia "Mi IP".
+    ports:
+      # Puerto del host : puerto del contenedor.
+      - "3000:3000"
+    # Límite de memoria del visualizador.
+    mem_limit: 384m
+    # Arranca después de Prometheus para que el datasource responda al cargar.
+    depends_on:
+      # Dependencia de arranque.
+      - prometheus
+
+  # --- node_exporter: CPU, memoria, disco y red de la EC2 -------------------
+  node_exporter:
+    # Imagen oficial con versión fija.
+    image: prom/node-exporter:v1.8.2
+    # Nombre fijo del contenedor.
+    container_name: andys-node-exporter
+    # Reinicio automático ante caídas.
+    restart: unless-stopped
+    # Usa la red del host para medir las interfaces reales de la EC2 (no las del contenedor).
+    network_mode: host
+    # Ve los procesos del host, no solo los del contenedor.
+    pid: host
+    # Argumentos del exporter.
+    command:
+      # Le indica que el sistema de archivos del host está montado en /host.
+      - --path.rootfs=/host
+      # Ignora los puntos de montaje internos de Docker y del kernel para no generar ruido.
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($|/)
+    # Montajes del sistema del host.
+    volumes:
+      # Raíz del host en solo lectura; rslave propaga montajes nuevos (por ejemplo un EBS extra).
+      - /:/host:ro,rslave
+    # Límite de memoria del exporter.
+    mem_limit: 64m
+
+# Redes usadas por el stack.
+networks:
+  # Red propia del monitoreo; la crea este compose.
+  monitoreo:
+    # Puente estándar de Docker.
+    driver: bridge
+  # Red del caso; la creó el compose de demo/ y aquí solo se reutiliza.
+  demo_andys:
+    # "external" indica que no se crea ni se borra desde este archivo.
+    external: true
+
+# Volúmenes persistentes.
+volumes:
+  # Datos de la TSDB de Prometheus.
+  prometheus_data:
+  # Base interna de Grafana.
+  grafana_data:

@@ -1,0 +1,21 @@
+# Provisioning de dashboards: Grafana carga los JSON de una carpeta al iniciar.
+# Versión del formato de provisioning.
+apiVersion: 1
+# Lista de proveedores de dashboards.
+providers:
+  # Nombre interno del proveedor.
+  - name: andysmotors
+    # Carpeta de Grafana donde aparecen los dashboards.
+    folder: Andys Motors - EFT
+    # Tipo de proveedor: archivos en disco.
+    type: file
+    # No se pueden borrar desde la interfaz.
+    disableDeletion: true
+    # Cambios hechos en la interfaz no se guardan sobre el JSON (la fuente de verdad es el repo).
+    allowUiUpdates: false
+    # Cada 30 s se revisa si cambió algún JSON.
+    updateIntervalSeconds: 30
+    # Opciones del proveedor de archivos.
+    options:
+      # Carpeta montada por docker-compose con los 3 JSON.
+      path: /var/lib/grafana/dashboards

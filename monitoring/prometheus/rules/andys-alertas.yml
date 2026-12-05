@@ -1,0 +1,132 @@
+# =============================================================================
+# andys-alertas.yml - Reglas de alerta de Prometheus (EFT ADY1103)
+# No hay Alertmanager en el laboratorio: las alertas se ven en Status > Alerts
+# y en Grafana. Su objetivo es medir el MTTD del plano Prometheus y compararlo
+# con el de CloudWatch (que sí notifica por SNS). Una regla por escenario del
+# simulador, con la misma expresión que usa scripts/medir_mttd.py.
+# =============================================================================
+
+# Lista de grupos de reglas de alerta.
+groups:
+  # Nombre del grupo; aparece en la interfaz de Prometheus.
+  - name: andys-alertas-negocio
+    # Se evalúa cada 10 s, igual que las recording rules de las que depende.
+    interval: 10s
+    # Reglas del grupo.
+    rules:
+
+      # Escenario agenda_silenciosa: los agendamientos se aceptan pero no se guardan.
+      - alert: AgendaExitoBajoSLA
+        # Dispara si el éxito de la agenda cae bajo el SLA de 98 %.
+        expr: negocio:agenda_exito:ratio_rate1m < 0.98
+        # Debe sostenerse 30 s para no reaccionar a un solo scrape ruidoso.
+        for: 30s
+        # Etiquetas para clasificar la alerta.
+        labels:
+          # Severidad crítica: rompe el SLA contractual.
+          severity: critica
+          # Plataforma afectada.
+          plataforma: agenda
+        # Textos descriptivos de la alerta.
+        annotations:
+          # Resumen corto para el panel.
+          summary: "Éxito de agenda bajo el SLA de 98 %"
+          # Impacto en lenguaje de negocio.
+          description: "Cada agendamiento no guardado vale ~CLP 279.720. Revisar AndysMotors-Agenda-Silenciosa en CloudWatch."
+
+      # Escenario db_lenta: 3 o más plataformas con BD superan 0,5 s de p95 al mismo tiempo.
+      - alert: BaseDeDatosDegradadaTransversal
+        # Cuenta cuántas de las 4 plataformas con BD superan 0,5 s y exige al menos 3.
+        expr: count(servicio:http_latencia_p95:1m{servicio=~"stock|agenda|crm|pagos"} > 0.5) >= 3
+        # Debe sostenerse 1 minuto: la latencia fluctúa más que un ratio de negocio.
+        for: 1m
+        # Etiquetas de clasificación.
+        labels:
+          # Severidad de advertencia: aún se cumple el SLO de 2 s.
+          severity: advertencia
+          # Afecta a varias plataformas.
+          plataforma: multiple
+        # Textos descriptivos.
+        annotations:
+          # Resumen corto.
+          summary: "Latencia simultánea en stock, agenda, crm y pagos"
+          # Pista de diagnóstico.
+          description: "Patrón de dependencia común (base de datos). Ver panel 'Plataformas con BD degradada'."
+
+      # Escenario gateway_lento: el proveedor externo responde sobre 2 s.
+      - alert: ProveedorPagosLento
+        # p95 de las llamadas de pagos hacia gateway-externo sobre 2 s.
+        expr: destino:dependencia_latencia_p95:1m{destino="gateway-externo"} > 2
+        # Se sostiene 30 s antes de disparar.
+        for: 30s
+        # Etiquetas de clasificación.
+        labels:
+          # Severidad crítica: pagos no puede cumplir su SLO de latencia.
+          severity: critica
+          # Plataforma afectada.
+          plataforma: pagos
+        # Textos descriptivos.
+        annotations:
+          # Resumen corto.
+          summary: "Proveedor externo de pagos con p95 sobre 2 s"
+          # Impacto.
+          description: "Pagos supera el SLO de 2 s; riesgo de abandono de reservas."
+
+      # Escenario crm_huerfano: oportunidades creadas sin cliente asociado.
+      - alert: OportunidadesHuerfanas
+        # Vinculación del CRM bajo 98 %.
+        expr: negocio:crm_vinculacion:ratio_rate5m < 0.98
+        # Se sostiene 30 s antes de disparar.
+        for: 30s
+        # Etiquetas de clasificación.
+        labels:
+          # Severidad crítica: cada oportunidad huérfana vale ~CLP 186.480.
+          severity: critica
+          # Plataforma afectada.
+          plataforma: crm
+        # Textos descriptivos.
+        annotations:
+          # Resumen corto.
+          summary: "Oportunidades del CRM sin cliente asociado"
+          # Impacto.
+          description: "Los vendedores no pueden contactar a esos clientes. ~CLP 186.480 por oportunidad."
+
+      # Escenario gateway_rechazos: pagos fallidos sobre 10 %.
+      - alert: PagosFallidosAltos
+        # Tasa de pagos fallidos sobre 10 % (lo normal es ~5 %).
+        expr: negocio:pagos_fallidos:ratio_rate5m > 0.10
+        # Se sostiene 1 minuto para evitar falsos positivos por volumen bajo.
+        for: 1m
+        # Etiquetas de clasificación.
+        labels:
+          # Severidad crítica: reservas que no se concretan.
+          severity: critica
+          # Plataforma afectada.
+          plataforma: pagos
+        # Textos descriptivos.
+        annotations:
+          # Resumen corto.
+          summary: "Tasa de pagos fallidos sobre 10 %"
+          # Impacto.
+          description: "Exceso sobre el 4 % normal x 22 % de abandono x CLP 1.132.200 por reserva."
+
+  # Grupo de alertas de la propia plataforma de monitoreo.
+  - name: andys-alertas-plataforma
+    # Evaluación cada 10 s.
+    interval: 10s
+    # Reglas del grupo.
+    rules:
+      # Un target dejó de responder: Prometheus queda ciego para esa plataforma.
+      - alert: TargetCaido
+        # up vale 0 cuando el scrape falla.
+        expr: up == 0
+        # Debe fallar 1 minuto seguido (6 scrapes) antes de alertar.
+        for: 1m
+        # Etiquetas de clasificación.
+        labels:
+          # Severidad crítica: sin datos no hay detección.
+          severity: critica
+        # Textos descriptivos.
+        annotations:
+          # Resumen con el job y la instancia que fallan.
+          summary: "Target {{ $labels.job }} / {{ $labels.instance }} sin responder"

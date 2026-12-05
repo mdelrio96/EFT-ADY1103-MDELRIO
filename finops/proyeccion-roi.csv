@@ -1,0 +1,6 @@
+escenario,impacto_base_clp,reduccion_impacto,frecuencia_anual,beneficio_anual_clp,costo_anual_clp,roi_pct,supuestos
+Base (costo laboratorio),154843440,0.6403,1,99144361,1518700,6428,MTTD<=10 min + MTTA 15 + mitigacion 75 = 100 min vs 278 min; costo anual 518.700 + implementacion 1.000.000
+Conservador (produccion EP4-B),141418440,0.50,1,70709220,8246980,757,Solo ventas perdidas; costo produccion 7.246.980 + implementacion 1.000.000
+Sensibilidad baja,154843440,0.50,0.5,38710860,1518700,2449,Medio incidente al ano y 50 % de reduccion
+Sensibilidad alta,154843440,0.80,2,247749504,1518700,16213,Dos incidentes al ano; MTTD 5 min y rollback 40 min
+Punto de equilibrio,556991,,,,518700,,Un ano de observabilidad (lab) = 0,93 min de incidente; produccion = 13,0 min
