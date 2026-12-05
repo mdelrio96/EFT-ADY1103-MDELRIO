@@ -63,7 +63,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(up == 1)",
+          "expr": "count(up == 1) or vector(0)",
           "legendFormat": "Activos",
           "refId": "A",
           "instant": true,

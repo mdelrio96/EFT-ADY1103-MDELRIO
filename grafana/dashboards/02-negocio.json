@@ -623,7 +623,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyCLP",
+          "unit": "prefix:CLP ",
           "thresholds": {
             "mode": "absolute",
             "steps": [

@@ -13,6 +13,17 @@ CASO_DIR="${CASO_DIR:-$HOME/ADY1103-Activities/Casos/AndysMotors/demo}"
 # Carpeta raíz de este repositorio.
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 
+# --- 0. Precondición: .env con contraseña real de Grafana --------------------
+# Exige el archivo .env (no se versiona) antes de levantar nada.
+[ -f "${RAIZ}/monitoring/.env" ] || { echo "ERROR: copiar monitoring/.env.example a monitoring/.env y definir la contraseña" >&2; exit 1; }
+# Rechaza el marcador de posición del ejemplo: dejaría Grafana con una contraseña pública en el puerto 3000.
+if grep -q '<definir' "${RAIZ}/monitoring/.env"; then
+  # Indica qué variable falta por definir.
+  echo "ERROR: definir GF_ADMIN_PASSWORD en monitoring/.env (sigue el marcador de ejemplo)" >&2
+  # Termina con error antes de crear cualquier recurso.
+  exit 1
+fi
+
 # --- 1. Carpeta de logs compartida con el CloudWatch Agent -------------------
 # Mensaje de avance.
 echo "[1/5] Carpeta de logs /var/log/andysmotors"

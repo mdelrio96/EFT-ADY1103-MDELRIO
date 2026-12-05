@@ -7,7 +7,7 @@
 #   --prometheus URL de Prometheus (por defecto http://localhost:9090)
 # Salida: evidencias/mttd_resultados.csv
 # Para cada escenario se toma la hora UTC del "ON" en la bitácora y se busca:
-#   a) el primer instante en que la expresión de detección se cumple en Prometheus;
+#   a) el primer instante en que la expresión de detección se cumple en Prometheus, más el "for:" de la alerta;
 #   b) la primera transición a ALARM de la alarma de CloudWatch asociada.
 # Solo biblioteca estándar. Uso: python3 scripts/medir_mttd.py --bitacora ... --historial ...
 # =============================================================================
@@ -34,18 +34,20 @@ VELOCIDAD_DEFECTO = 6.0
 # Ventana de búsqueda después del ON (15 minutos reales).
 VENTANA = timedelta(minutes=15)
 
-# Expresión de detección (Prometheus) y alarma asociada (CloudWatch) por escenario (blueprint §8).
+# Expresión de detección (Prometheus), alarma asociada (CloudWatch) y "for:" de la alerta (segundos) por escenario (blueprint §8).
+# El "for:" se suma al instante en que la expresión se cumple: la alerta solo dispara cuando la condición se sostiene ese tiempo
+# (valores de monitoring/prometheus/rules/andys-alertas.yml); sin sumarlo, el MTTD de Prometheus quedaría subestimado.
 DETECCION = {
-    # Agenda que acepta sin guardar: éxito bajo el SLA de 98 %.
-    "agenda_silenciosa": ("negocio:agenda_exito:ratio_rate1m < 0.98", "AndysMotors-Agenda-Silenciosa"),
-    # Base de datos lenta: 3 de las 4 plataformas con BD sobre 0,5 s de p95.
-    "db_lenta": ('count(servicio:http_latencia_p95:1m{servicio=~"stock|agenda|crm|pagos"} > 0.5) >= 3', None),
-    # Proveedor externo lento: p95 de la dependencia sobre 2 s.
-    "gateway_lento": ('destino:dependencia_latencia_p95:1m{destino="gateway-externo"} > 2', "AndysMotors-Pagos-Lentos"),
-    # CRM huérfano: vinculación bajo 98 %.
-    "crm_huerfano": ("negocio:crm_vinculacion:ratio_rate5m < 0.98", "AndysMotors-CRM-Oportunidades-Huerfanas"),
-    # Rechazos del proveedor: pagos fallidos sobre 10 %.
-    "gateway_rechazos": ("negocio:pagos_fallidos:ratio_rate5m > 0.10", "AndysMotors-Pagos-Fallidos"),
+    # Agenda que acepta sin guardar: éxito bajo el SLA de 98 % (for: 30s).
+    "agenda_silenciosa": ("negocio:agenda_exito:ratio_rate1m < 0.98", "AndysMotors-Agenda-Silenciosa", 30),
+    # Base de datos lenta: 3 de las 4 plataformas con BD sobre 0,5 s de p95 (for: 1m).
+    "db_lenta": ('count(servicio:http_latencia_p95:1m{servicio=~"stock|agenda|crm|pagos"} > 0.5) >= 3', None, 60),
+    # Proveedor externo lento: p95 de la dependencia sobre 2 s (for: 30s).
+    "gateway_lento": ('destino:dependencia_latencia_p95:1m{destino="gateway-externo"} > 2', "AndysMotors-Pagos-Lentos", 30),
+    # CRM huérfano: vinculación bajo 98 % (for: 30s).
+    "crm_huerfano": ("negocio:crm_vinculacion:ratio_rate5m < 0.98", "AndysMotors-CRM-Oportunidades-Huerfanas", 30),
+    # Rechazos del proveedor: pagos fallidos sobre 10 % (for: 1m).
+    "gateway_rechazos": ("negocio:pagos_fallidos:ratio_rate5m > 0.10", "AndysMotors-Pagos-Fallidos", 60),
 }
 
 
@@ -146,7 +148,7 @@ def main():
     # Filas del resultado.
     filas = []
     # Se evalúa cada escenario conocido.
-    for escenario, (expr, alarma) in DETECCION.items():
+    for escenario, (expr, alarma, for_s) in DETECCION.items():
         # Hora del ON; si el escenario no aparece en la bitácora, se omite.
         on = inicios.get(escenario)
         # Escenario ausente.
@@ -155,6 +157,8 @@ def main():
             continue
         # Primera detección en Prometheus.
         det_prom = primera_deteccion_prometheus(args.prometheus, expr, on)
+        # Suma el "for:" de la alerta: es el instante en que Prometheus realmente la dispara.
+        det_prom = det_prom + timedelta(seconds=for_s) if det_prom else None
         # Primera transición a ALARM posterior al ON (dentro de la ventana).
         det_cw = min((t for t in transiciones.get(alarma, []) if on <= t <= on + VENTANA), default=None) if alarma else None
         # MTTD en segundos reales de cada plano.

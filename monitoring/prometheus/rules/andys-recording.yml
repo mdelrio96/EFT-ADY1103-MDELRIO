@@ -186,8 +186,8 @@ groups:
 # -----------------------------------------------------------------------------
   # Nombre del grupo FinOps.
   - name: andys-finops
-    # Son constantes: basta evaluarlas cada 5 minutos.
-    interval: 5m
+    # Son constantes, pero se evalúan cada 1 minuto: con 5 m igualarían el lookback de Prometheus y los paneles mostrarían "No data" de forma intermitente.
+    interval: 1m
     # Reglas del grupo; todas comparten nombre y se distinguen por la etiqueta "componente".
     rules:
       # EC2 t3.medium On-Demand: 730 h x USD 0,0418.

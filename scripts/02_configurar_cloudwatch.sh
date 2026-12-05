@@ -56,8 +56,14 @@ tags_kv() {
 # =============================================================================
 # Mensaje de avance.
 echo "[1/6] Log group ${LG}"
-# Crea el log group con tags; si ya existe, el error se ignora y se sigue.
-aws logs create-log-group --log-group-name "${LG}" --tags "${TAGS_LOGS}" 2>/dev/null || echo "  (ya existía)"
+# Consulta si el log group ya existe (coincidencia exacta del nombre); así un error real (permisos, tags inválidos) no se confunde con "ya existía".
+if [ "$(aws logs describe-log-groups --log-group-name-prefix "${LG}" --query "length(logGroups[?logGroupName=='${LG}'])" --output text)" = "0" ]; then
+  # No existe: lo crea con los tags; cualquier fallo aborta el script y queda visible.
+  aws logs create-log-group --log-group-name "${LG}" --tags "${TAGS_LOGS}"
+else
+  # Ya existía: se conserva; 03_etiquetar.sh vuelve a aplicar los tags de la taxonomía.
+  echo "  (ya existía)"
+fi
 # Fija la retención en 30 días (rotación de logs, control de costo).
 aws logs put-retention-policy --log-group-name "${LG}" --retention-in-days 30
 
@@ -150,7 +156,7 @@ crear_alarma AndysMotors-Agenda-Silenciosa AgendamientosDescartados 60 1 1 Great
 # CRM: 1 oportunidad huérfana en 1 minuto.
 crear_alarma AndysMotors-CRM-Oportunidades-Huerfanas OportunidadesSinCliente 60 1 1 GreaterThanOrEqualToThreshold notBreaching crm AC-5 \
   "Oportunidades sin cliente asociado. Cada una ~CLP 186.480. Revisar integración web -> CRM."
-# Pagos lentos: 3 o más pagos sobre 3 s en 2 minutos seguidos.
+# Pagos lentos: 3 o más pagos sobre 3 s en cada uno de 2 minutos consecutivos (periodo 60 s, 2 de 2 evaluaciones).
 crear_alarma AndysMotors-Pagos-Lentos PagosLentos 60 2 3 GreaterThanOrEqualToThreshold notBreaching pagos AC-5 \
   "Pagos sobre el SLA de 3 s. Revisar p95 de gateway-externo en Grafana (Infraestructura)."
 # Pipeline: menos de 1 heartbeat en 5 minutos = agente o instancia caída; los datos faltantes cuentan como falla.
@@ -181,7 +187,7 @@ aws cloudwatch put-metric-alarm --alarm-name AndysMotors-FinOps-Ingesta-Logs \
   --namespace AWS/Logs --metric-name IncomingBytes --dimensions Name=LogGroupName,Value="${LG}" \
   --statistic Sum --period 3600 --evaluation-periods 1 --threshold 26640000 \
   --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching \
-  --alarm-actions "${TOPIC_ARN}" \
+  --alarm-actions "${TOPIC_ARN}" --ok-actions "${TOPIC_ARN}" \
   --tags $(tags_kv observabilidad AC-7)
 # Confirma en pantalla.
 echo "  alarma AndysMotors-FinOps-Ingesta-Logs OK"

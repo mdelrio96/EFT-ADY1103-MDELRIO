@@ -25,8 +25,6 @@ SALIDA_CW = RAIZ / "cloudwatch"
 # Referencia al datasource de Prometheus creado por provisioning (uid fijo).
 DS = {"type": "prometheus", "uid": "prometheus"}
 
-# Filtro común para excluir tráfico que no es de clientes (scrape, health check y panel de fallas).
-F = 'route!~"/metrics|/health|/admin/fallas"'
 
 # Paleta del semáforo de 4 niveles derivada de SLO/SLA (blueprint §3).
 VERDE, AMARILLO, NARANJA, ROJO = "green", "yellow", "orange", "red"
@@ -317,7 +315,7 @@ def dash_infraestructura():
     p = []
     # Panel 1 (stat): cuántos targets responden; si alguno cae, Prometheus está ciego.
     p.append(panel("Targets de scrape activos", "stat",
-                   [q("count(up == 1)", "Activos", "A", True), q("count(up)", "Total", "B", True)],
+                   [q("count(up == 1) or vector(0)", "Activos", "A", True), q("count(up)", "Total", "B", True)],
                    0, 0, 4, 5, "short",
                    umbral=umbrales([]),
                    descripcion="Activos frente a total de targets. Si Activos < Total, revisar Status > Targets.",
@@ -494,7 +492,7 @@ def dash_negocio():
     # Panel 7 (stat): monto cobrado en el rango visible.
     p.append(panel("Monto cobrado (rango visible, CLP)", "stat",
                    [q("sum(increase(monto_transado_clp_total[$__range]))", "Monto cobrado", instante=True)],
-                   6, 15, 6, 6, "currencyCLP",
+                   6, 15, 6, 6, "prefix:CLP ",
                    descripcion="Suma de pagos aprobados en el rango del dashboard.",
                    opciones={**OPC_STAT, "colorMode": "value", "graphMode": "none"}, decimales=0))
     # Panel 8 (time series): pagos por resultado por minuto.
@@ -537,21 +535,21 @@ def dash_costos():
     # Panel 1 (stat grande): pérdida bruta en el rango visible.
     p.append(panel("Pérdida estimada en el rango visible (CLP)", "stat",
                    [q(f"({Q14}) + ({Q15}) + ({Q16})", "Pérdida bruta", instante=True)],
-                   0, 0, 8, 7, "currencyCLP",
+                   0, 0, 8, 7, "prefix:CLP ",
                    umbral=umbrales([(1, ROJO)]),
                    descripcion="Agenda x CLP 279.720 + CRM x CLP 186.480 + exceso de pagos fallidos x 22 % x CLP 1.132.200 (post-mortem 4.2 y 4.3).",
                    opciones={**OPC_STAT, "graphMode": "none"}, decimales=0))
     # Panel 2 (stat): pérdida al ritmo actual en CLP por hora.
     p.append(panel("Pérdida al ritmo actual (CLP por hora)", "stat",
                    [q(Q17, "CLP/hora")],
-                   8, 0, 8, 7, "currencyCLP",
+                   8, 0, 8, 7, "prefix:CLP ",
                    umbral=umbrales([(1, AMARILLO), (279720, ROJO)]),
                    descripcion="Rojo desde el valor de 1 agendamiento perdido por hora (CLP 279.720).",
                    opciones=OPC_STAT, decimales=0))
     # Panel 5 (stat): pérdida neta tras recontacto.
     p.append(panel("Pérdida neta estimada tras recontacto (CLP)", "stat",
                    [q(Q18, "Pérdida neta", instante=True)],
-                   16, 0, 8, 7, "currencyCLP",
+                   16, 0, 8, 7, "prefix:CLP ",
                    umbral=umbrales([(1, NARANJA)]),
                    descripcion="Agenda x 0,5597 (272/486 no recuperados) + CRM x 0,40 (sin recontacto) + pagos.",
                    opciones={**OPC_STAT, "graphMode": "none"}, decimales=0))
@@ -560,7 +558,7 @@ def dash_costos():
                    [q(Q14, "Visitas falsas (agenda)", "A", True),
                     q(Q15, "Clientes sin vendedor (CRM)", "B", True),
                     q(Q16, "Reservas sin pagar (pagos)", "C", True)],
-                   0, 7, 10, 8, "currencyCLP",
+                   0, 7, 10, 8, "prefix:CLP ",
                    umbral=umbrales([(1, ROJO)]),
                    descripcion="Desglose de la pérdida bruta por falla de negocio.",
                    opciones={"reduceOptions": {"calcs": ["lastNotNull"]}, "orientation": "horizontal",
@@ -571,7 +569,7 @@ def dash_costos():
                    [q("60 * perdida:agenda_clp:rate5m", "Agenda", "A"),
                     q("60 * perdida:crm_clp:rate5m", "CRM", "B"),
                     q("60 * perdida:pagos_clp:rate5m", "Pagos", "C")],
-                   10, 7, 14, 8, "currencyCLP",
+                   10, 7, 14, 8, "prefix:CLP ",
                    descripcion="Ritmo de pérdida apilado. El área total es lo que la empresa pierde cada minuto que la falla sigue sin detectarse.",
                    opciones=OPC_TS, custom=custom_ts("CLP / minuto", apilado=True), minimo=0, decimales=0))
     # Panel 6 (table): costo mensual de la observabilidad por componente.
@@ -593,14 +591,14 @@ def dash_costos():
                        # Columna USD con moneda dólar.
                        {"matcher": {"id": "byName", "options": "USD/mes"}, "properties": [{"id": "unit", "value": "currencyUSD"}, {"id": "decimals", "value": 2}]},
                        # Columna CLP con moneda peso chileno.
-                       {"matcher": {"id": "byName", "options": "CLP/mes"}, "properties": [{"id": "unit", "value": "currencyCLP"}, {"id": "decimals", "value": 0}]},
+                       {"matcher": {"id": "byName", "options": "CLP/mes"}, "properties": [{"id": "unit", "value": "prefix:CLP "}, {"id": "decimals", "value": 0}]},
                    ]))
     # Panel 7 (bar chart, escala log): costo por hora frente a pérdida por hora.
     p.append(panel("Costo de observar vs. pérdida por no observar (CLP por hora)", "barchart",
                    [q("sum(finops:costo_mensual_usd) * scalar(finops:tipo_cambio_clp_usd) / 730", "Costo observabilidad", "A", True),
                     q("scalar(negocio:perdida_incidente_por_minuto_clp) * 60", "Pérdida/hora INC-2026-1114", "B", True),
                     q(Q17, "Pérdida/hora ahora", "C", True)],
-                   10, 15, 8, 8, "currencyCLP",
+                   10, 15, 8, 8, "prefix:CLP ",
                    descripcion="Escala logarítmica. ~CLP 59/h de observabilidad contra ~CLP 33,4 millones/h perdidos el 14-nov.",
                    opciones={"orientation": "horizontal", "showValue": "always", "legend": {"showLegend": False}},
                    transformaciones=[{"id": "reduce", "options": {"reducers": ["lastNotNull"]}}],
