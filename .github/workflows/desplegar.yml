@@ -121,8 +121,12 @@ jobs:
         env:
           # Valor recibido del formulario.
           PASS: ${{ inputs.gf_password }}
-        # Pasa el valor a la máscara sin escribirlo en el log.
-        run: echo "::add-mask::${PASS}"
+          # IP recibida del formulario (también sensible en un repositorio público).
+          IP: ${{ inputs.ip_admin }}
+        # Pasa los valores a la máscara sin escribirlos en el log.
+        run: |
+          echo "::add-mask::${PASS}"
+          echo "::add-mask::${IP}"
 
       # Carga las credenciales temporales del Learner Lab (Access key, Secret y Session token).
       - name: Credenciales del Learner Lab
@@ -157,13 +161,20 @@ jobs:
 
       # Crea o actualiza la pila; las etiquetas de la pila se propagan a la EC2, el disco y el SG.
       - name: Desplegar pila CloudFormation
+        # IP escrita en el formulario, pasada por variable de entorno (no se interpola en el script).
+        env:
+          # IP tal como se escribió en el formulario.
+          IP_RAW: ${{ inputs.ip_admin }}
         run: |
+          # Si la IP llegó sin máscara (sin "/"), agrega /32 para que CloudFormation la acepte.
+          IP_CIDR="${IP_RAW}"
+          case "${IP_CIDR}" in */*) ;; *) IP_CIDR="${IP_CIDR}/32" ;; esac
           # deploy crea la pila si no existe o aplica un change set si ya existe.
           aws cloudformation deploy \
             --stack-name "${PILA}" \
             --template-file infra/ec2-monitoreo.yaml \
             --parameter-overrides \
-              "IpAdmin=${{ inputs.ip_admin }}" \
+              "IpAdmin=${IP_CIDR}" \
               "RamaEft=${GITHUB_SHA}" \
             --tags \
               Proyecto=AndysMotors-Observabilidad \
