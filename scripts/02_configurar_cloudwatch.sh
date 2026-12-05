@@ -123,9 +123,13 @@ aws logs test-metric-filter \
 # =============================================================================
 # Mensaje de avance.
 echo "[4/6] SNS"
-# Crea el tópico (idempotente: si existe, devuelve el mismo ARN) con tags FinOps.
+# Crea el tópico sin tags (idempotente: si existe, devuelve el mismo ARN).
+# Con --tags, AWS rechaza el create-topic si el tópico ya existe con otras etiquetas (caso de la EP4).
+TOPIC_ARN="$(aws sns create-topic --name "${TOPICO}" --query TopicArn --output text)"
+# Aplica las etiquetas FinOps aparte; si el rol no puede etiquetar, avisa y sigue (03_etiquetar.sh reintenta).
 # shellcheck disable=SC2046  # se quiere la separación en palabras de tags_kv
-TOPIC_ARN="$(aws sns create-topic --name "${TOPICO}" --tags $(tags_kv observabilidad AC-5) --query TopicArn --output text)"
+aws sns tag-resource --resource-arn "${TOPIC_ARN}" --tags $(tags_kv observabilidad AC-5) \
+  || echo "  AVISO: no se pudieron etiquetar el tópico SNS; se reintenta en 03_etiquetar.sh" >&2
 # Suscribe el correo; AWS envía un mensaje de confirmación que hay que aceptar a mano.
 aws sns subscribe --topic-arn "${TOPIC_ARN}" --protocol email --notification-endpoint "${CORREO_ALERTAS}" >/dev/null
 # Recordatorio bloqueante: sin confirmar, la alarma no envía correo.

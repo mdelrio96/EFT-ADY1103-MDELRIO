@@ -175,7 +175,6 @@ jobs:
             --template-file infra/ec2-monitoreo.yaml \
             --parameter-overrides \
               "IpAdmin=${IP_CIDR}" \
-              "RamaEft=${GITHUB_SHA}" \
             --tags \
               Proyecto=AndysMotors-Observabilidad \
               Entorno=Laboratorio \
@@ -241,10 +240,18 @@ jobs:
           RESPONSABLE: ${{ inputs.responsable }}
         run: |
           # Script que se enviará a la EC2; las variables de la EC2 se escapan con \$.
+          # Toda la salida va a /var/log/andys-configurar.log en la EC2; al terminar (bien o mal) se devuelven
+          # sus últimas 80 líneas sin barras de progreso, porque SSM trunca la salida y el error real se perdía.
+          # Luego sincroniza el clon de la EC2 con el commit de esta ejecución (el UserData clona una sola vez).
           cat > /tmp/configurar.sh <<EOF
           set -euo pipefail
+          exec 3>&1
+          exec >/var/log/andys-configurar.log 2>&1
+          trap 'grep -vE "Download|Extracting|Verifying|Pull complete|Pulling|Waiting|Already exists" /var/log/andys-configurar.log | tail -n 80 >&3' EXIT
           export HOME=/root AWS_REGION=${AWS_REGION}
           cd /opt/andys/eft
+          git -c safe.directory=/opt/andys/eft fetch --quiet origin
+          git -c safe.directory=/opt/andys/eft checkout --quiet --force ${GITHUB_SHA}
           PASS="\$(aws ssm get-parameter --name ${PARAM_GRAFANA} --with-decryption --query Parameter.Value --output text)"
           printf 'GF_ADMIN_USER=admin\nGF_ADMIN_PASSWORD=%s\n' "\${PASS}" > monitoring/.env
           chmod 600 monitoring/.env
@@ -268,9 +275,10 @@ jobs:
             sleep 30
           done
           # Muestra las últimas líneas de la salida (SSM entrega hasta 24.000 caracteres).
-          aws ssm get-command-invocation --command-id "${CMD}" --instance-id "${INSTANCIA}" --query StandardOutputContent --output text | tail -n 60
-          # Muestra los errores, si los hubo.
-          aws ssm get-command-invocation --command-id "${CMD}" --instance-id "${INSTANCIA}" --query StandardErrorContent --output text | tail -n 30
+          aws ssm get-command-invocation --command-id "${CMD}" --instance-id "${INSTANCIA}" --query StandardOutputContent --output text | tail -n 100
+          # Muestra los errores, sin las barras de progreso de docker pull/build que los tapan.
+          aws ssm get-command-invocation --command-id "${CMD}" --instance-id "${INSTANCIA}" --query StandardErrorContent --output text \
+            | grep -vE 'Download|Extracting|Verifying|Pull complete|Pulling|Waiting|Already exists|^ *#[0-9]+ ' | tail -n 40
           # El paso falla si el script no terminó bien.
           [ "${ESTADO}" = "Success" ] || { echo "Configuración con estado ${ESTADO}" >&2; exit 1; }
 
