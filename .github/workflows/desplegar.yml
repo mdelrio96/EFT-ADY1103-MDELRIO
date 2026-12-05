@@ -115,18 +115,18 @@ jobs:
         # Acción oficial de checkout.
         uses: actions/checkout@v4
 
-      # Oculta la contraseña de Grafana en todo el log antes de usarla.
-      - name: Enmascarar contraseña
-        # Solo registra la máscara; no imprime el valor.
-        env:
-          # Valor recibido del formulario.
-          PASS: ${{ inputs.gf_password }}
-          # IP recibida del formulario (también sensible en un repositorio público).
-          IP: ${{ inputs.ip_admin }}
-        # Pasa los valores a la máscara sin escribirlos en el log.
+      # Oculta contraseña, IP y correo en todo el log antes de usarlos.
+      # Se leen del evento con jq y no con "env:", porque GitHub imprime el bloque env del paso
+      # ANTES de aplicar la máscara (así se filtró la contraseña en el run 47572651318).
+      - name: Enmascarar datos del formulario
         run: |
-          echo "::add-mask::${PASS}"
-          echo "::add-mask::${IP}"
+          # Recorre los campos sensibles del formulario.
+          for campo in gf_password ip_admin correo_alertas; do
+            # Lee el valor desde el payload del evento, sin imprimirlo.
+            valor="$(jq -r --arg c "${campo}" '.inputs[$c] // ""' "${GITHUB_EVENT_PATH}")"
+            # Registra la máscara solo si el campo tiene valor.
+            if [ -n "${valor}" ]; then echo "::add-mask::${valor}"; fi
+          done
 
       # Carga las credenciales temporales del Learner Lab (Access key, Secret y Session token).
       - name: Credenciales del Learner Lab
