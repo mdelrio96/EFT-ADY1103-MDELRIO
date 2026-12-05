@@ -1,0 +1,90 @@
+# =============================================================================
+# validar.yml - Integración continua del EFT: revisa la configuración en cada push
+# No usa credenciales de AWS: solo valida sintaxis y coherencia de los archivos.
+# Comprueba scripts, Python, Prometheus (promtool), Compose, la plantilla de
+# CloudFormation y que los JSON de dashboards coincidan con su generador.
+# =============================================================================
+
+# Nombre visible en la pestaña Actions.
+name: Validar configuración
+
+# Se ejecuta en cada push y pull request a main, y también a mano.
+on:
+  # Cambios subidos a main.
+  push:
+    # Rama observada.
+    branches: [main]
+  # Pull requests hacia main.
+  pull_request:
+    # Rama destino observada.
+    branches: [main]
+  # Ejecución manual desde la pestaña Actions.
+  workflow_dispatch:
+
+# Permisos mínimos: solo leer el código.
+permissions:
+  # Lectura del repositorio.
+  contents: read
+
+jobs:
+  validar:
+    # Runner Linux hospedado por GitHub.
+    runs-on: ubuntu-latest
+    # Tope de tiempo.
+    timeout-minutes: 15
+    steps:
+      # Descarga el repositorio.
+      - name: Checkout
+        # Acción oficial de checkout.
+        uses: actions/checkout@v4
+
+      # Python fijo para el generador de dashboards y cfn-lint.
+      - name: Python 3.12
+        # Acción oficial de Python.
+        uses: actions/setup-python@v5
+        with:
+          # Versión de Python.
+          python-version: "3.12"
+
+      # Sintaxis de todos los scripts bash (sin ejecutarlos).
+      - name: Sintaxis de scripts bash
+        run: |
+          # bash -n solo analiza: falla ante un error de sintaxis.
+          for f in scripts/*.sh; do bash -n "$f" && echo "OK $f"; done
+
+      # Compilación de los scripts Python (detecta errores de sintaxis).
+      - name: Compilar scripts Python
+        # py_compile falla si algún archivo no compila.
+        run: python -m py_compile scripts/generar_dashboards.py scripts/medir_mttd.py
+
+      # Los dashboards JSON no se editan a mano: deben ser idénticos a lo que produce el generador.
+      - name: Dashboards sincronizados con el generador
+        run: |
+          # Regenera los cuatro JSON (3 de Grafana y el unificado de CloudWatch).
+          python -I scripts/generar_dashboards.py
+          # Falla si el resultado difiere de lo versionado.
+          git diff --exit-code -- grafana/dashboards cloudwatch/dashboard-unificado.json
+
+      # Valida prometheus.yml y las reglas con promtool, en la misma versión que usa el stack.
+      - name: promtool check config
+        run: |
+          # Monta la carpeta en la ruta que esperan las rutas relativas de rule_files.
+          docker run --rm --entrypoint promtool \
+            -v "${PWD}/monitoring/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.1.0 check config /etc/prometheus/prometheus.yml
+
+      # Valida el docker-compose del monitoreo con el .env de ejemplo (sin levantar nada).
+      - name: docker compose config
+        run: |
+          # Usa el ejemplo para que Compose encuentre las variables.
+          cp monitoring/.env.example monitoring/.env
+          # -q solo valida; la red externa demo_andys no necesita existir para esto.
+          docker compose -f monitoring/docker-compose.yml config -q && echo "OK docker-compose.yml"
+
+      # Valida la plantilla de CloudFormation contra la especificación de AWS.
+      - name: cfn-lint de la plantilla
+        run: |
+          # Instala cfn-lint en una versión fija.
+          pip install --quiet "cfn-lint==1.20.0"
+          # Revisa la plantilla de la infraestructura.
+          cfn-lint infra/ec2-monitoreo.yaml && echo "OK infra/ec2-monitoreo.yaml"

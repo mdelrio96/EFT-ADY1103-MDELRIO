@@ -1,0 +1,294 @@
+# =============================================================================
+# desplegar.yml - Despliega y destruye la infraestructura del EFT en el AWS Learner Lab
+# Se ejecuta a mano (Actions > Desplegar infraestructura > Run workflow).
+# Desplegar: pila CloudFormation (infra/ec2-monitoreo.yaml) y luego scripts 01 a 04 por SSM.
+# Destruir: 99_limpiar.sh por SSM y borrado de la pila (termina la EC2).
+# El Learner Lab no permite crear roles IAM, así que no hay OIDC: se usan las credenciales
+# temporales del laboratorio guardadas como secretos, y se renuevan en cada sesión.
+# El repositorio es público y sus logs también: el ID de cuenta, la instancia y la IP se enmascaran.
+# =============================================================================
+
+# Nombre visible en la pestaña Actions.
+name: Desplegar infraestructura (Learner Lab)
+
+# Disparador manual con dos parámetros.
+on:
+  # Solo se ejecuta cuando el estudiante lo pide, nunca en cada push.
+  workflow_dispatch:
+    inputs:
+      # Qué hacer en esta ejecución.
+      accion:
+        # Texto de ayuda en el formulario.
+        description: "desplegar = crea la EC2 y configura 01-04; destruir = limpia y borra todo"
+        # Lista desplegable.
+        type: choice
+        # Opciones permitidas.
+        options: [desplegar, destruir]
+        # Valor por defecto.
+        default: desplegar
+      # Confirmación explícita para destruir (evita borrar evidencias por un clic).
+      confirmar:
+        # Texto de ayuda en el formulario.
+        description: "Para destruir, escribir: si (antes, descargar las evidencias de la EC2)"
+        # Campo libre.
+        type: string
+        # Vacío por defecto.
+        default: ""
+
+# Permisos mínimos del token de GitHub: solo leer el código.
+permissions:
+  # Lectura del repositorio para el checkout.
+  contents: read
+
+# Nunca corren dos despliegues a la vez sobre la misma pila.
+concurrency:
+  # Grupo único para este workflow.
+  group: infra-andys-eft
+  # No se cancela una ejecución en curso (podría dejar la pila a medias).
+  cancel-in-progress: false
+
+# Variables comunes a todos los pasos.
+env:
+  # Región del laboratorio; se puede cambiar con la variable de repositorio AWS_REGION.
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  # Nombre de la pila de CloudFormation.
+  PILA: andys-eft-monitoreo
+  # Parámetro SecureString donde se guarda la contraseña de Grafana (nunca en el repositorio).
+  PARAM_GRAFANA: /andysmotors/eft/grafana-admin-password
+  # Carpeta del caso del docente dentro de la EC2 (la crea el UserData).
+  CASO_DIR: /opt/andys/ADY1103-Activities/Casos/AndysMotors/demo
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Despliegue: pila + configuración 01 a 04
+  # ---------------------------------------------------------------------------
+  desplegar:
+    # Solo si se eligió "desplegar".
+    if: inputs.accion == 'desplegar'
+    # Runner Linux hospedado por GitHub.
+    runs-on: ubuntu-latest
+    # Tope de tiempo: la construcción de imágenes y el arranque toman unos 15 a 25 minutos.
+    timeout-minutes: 60
+    steps:
+      # Descarga el repositorio en el runner (lo necesita la plantilla).
+      - name: Checkout
+        # Acción oficial de checkout.
+        uses: actions/checkout@v4
+
+      # Carga las credenciales temporales del Learner Lab (Access key, Secret y Session token).
+      - name: Credenciales del Learner Lab
+        # Acción oficial de AWS para configurar credenciales.
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          # Clave de acceso temporal (AWS Details > AWS CLI).
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          # Clave secreta temporal.
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          # Token de sesión: sin él las credenciales del laboratorio no sirven.
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          # Región de trabajo.
+          aws-region: ${{ env.AWS_REGION }}
+          # No imprime el ID de cuenta en los logs públicos.
+          mask-aws-account-id: true
+
+      # Falla temprano si las credenciales vencieron (la sesión del laboratorio dura unas 4 horas).
+      - name: Verificar sesión y enmascarar la cuenta
+        run: |
+          # Consulta la identidad; si las credenciales vencieron, este comando falla y se detiene todo.
+          CUENTA="$(aws sts get-caller-identity --query Account --output text)"
+          # Oculta el ID de cuenta en cualquier línea posterior del log (ARNs incluidos).
+          echo "::add-mask::${CUENTA}"
+          # Confirma sin mostrar datos.
+          echo "Sesión del Learner Lab válida."
+
+      # Revisa la sintaxis de la plantilla antes de tocar nada.
+      - name: Validar plantilla
+        # Si la plantilla es inválida, el comando falla.
+        run: aws cloudformation validate-template --template-body file://infra/ec2-monitoreo.yaml > /dev/null
+
+      # Crea o actualiza la pila; las etiquetas de la pila se propagan a la EC2, el disco y el SG.
+      - name: Desplegar pila CloudFormation
+        run: |
+          # deploy crea la pila si no existe o aplica un change set si ya existe.
+          aws cloudformation deploy \
+            --stack-name "${PILA}" \
+            --template-file infra/ec2-monitoreo.yaml \
+            --parameter-overrides \
+              "IpAdmin=${{ secrets.IP_ADMIN }}" \
+              "RamaEft=${GITHUB_SHA}" \
+            --tags \
+              Proyecto=AndysMotors-Observabilidad \
+              Entorno=Laboratorio \
+              "Responsable=${{ vars.RESPONSABLE }}" \
+              CentroDeCostos=CC-TI-100 \
+            --no-fail-on-empty-changeset
+
+      # Lee las salidas de la pila y las oculta en el log.
+      - name: Leer salidas de la pila
+        run: |
+          # ID de la instancia creada.
+          INSTANCIA="$(aws cloudformation describe-stacks --stack-name "${PILA}" --query "Stacks[0].Outputs[?OutputKey=='InstanciaId'].OutputValue" --output text)"
+          # IP pública (para Grafana y Prometheus).
+          IP="$(aws cloudformation describe-stacks --stack-name "${PILA}" --query "Stacks[0].Outputs[?OutputKey=='IpPublica'].OutputValue" --output text)"
+          # Oculta ambos valores en el resto del log.
+          echo "::add-mask::${INSTANCIA}"
+          # Oculta la IP.
+          echo "::add-mask::${IP}"
+          # Deja el ID disponible para los pasos siguientes.
+          echo "INSTANCIA=${INSTANCIA}" >> "${GITHUB_ENV}"
+
+      # Guarda la contraseña de Grafana cifrada en Parameter Store; la EC2 la lee con su rol.
+      - name: Guardar contraseña de Grafana en SSM
+        run: |
+          # SecureString cifra el valor con la clave administrada de SSM; --overwrite permite redesplegar.
+          aws ssm put-parameter --name "${PARAM_GRAFANA}" --type SecureString \
+            --value "${{ secrets.GF_ADMIN_PASSWORD }}" --overwrite > /dev/null
+
+      # Espera a que el agente SSM de la EC2 esté en línea y que el UserData haya terminado.
+      - name: Esperar arranque de la EC2
+        run: |
+          # Hasta 30 intentos de 30 s (15 minutos).
+          for i in $(seq 1 30); do
+            # Estado del agente SSM de la instancia ("Online" cuando ya acepta comandos).
+            ESTADO="$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=${INSTANCIA}" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null || true)"
+            # Si está en línea, revisa la marca de fin del UserData.
+            if [ "${ESTADO}" = "Online" ]; then
+              # Envía un comando que falla si la marca aún no existe.
+              CMD="$(aws ssm send-command --instance-ids "${INSTANCIA}" --document-name AWS-RunShellScript --parameters 'commands=["test -f /opt/andys/.arranque-listo"]' --query Command.CommandId --output text)"
+              # Espera unos segundos a que termine ese comando corto.
+              sleep 10
+              # Lee el resultado del comando.
+              RES="$(aws ssm get-command-invocation --command-id "${CMD}" --instance-id "${INSTANCIA}" --query Status --output text || true)"
+              # Si la marca existe, el arranque terminó.
+              if [ "${RES}" = "Success" ]; then echo "EC2 lista."; exit 0; fi
+            fi
+            # Informa el avance y espera.
+            echo "Intento ${i}: agente SSM=${ESTADO:-sin registrar}; esperando 30 s"
+            # Pausa entre intentos.
+            sleep 30
+          done
+          # Si se agotan los intentos, falla con una pista.
+          echo "La EC2 no quedó lista: revisar /var/log/cloud-init-output.log por Session Manager." >&2
+          # Código de error.
+          exit 1
+
+      # Ejecuta 01 a 04 dentro de la EC2 como root, con los secretos que cada script exige.
+      - name: Configurar monitoreo (scripts 01 a 04)
+        env:
+          # Correo de soporte para la suscripción SNS (secreto: no se publica en el repo).
+          CORREO: ${{ secrets.CORREO_ALERTAS }}
+          # Responsable de los recursos (variable de repositorio).
+          RESPONSABLE: ${{ vars.RESPONSABLE }}
+        run: |
+          # Script que se enviará a la EC2; las variables de la EC2 se escapan con \$.
+          cat > /tmp/configurar.sh <<EOF
+          set -euo pipefail
+          export HOME=/root AWS_REGION=${AWS_REGION}
+          cd /opt/andys/eft
+          PASS="\$(aws ssm get-parameter --name ${PARAM_GRAFANA} --with-decryption --query Parameter.Value --output text)"
+          printf 'GF_ADMIN_USER=admin\nGF_ADMIN_PASSWORD=%s\n' "\${PASS}" > monitoring/.env
+          chmod 600 monitoring/.env
+          CASO_DIR=${CASO_DIR} bash scripts/01_levantar_stack.sh
+          CORREO_ALERTAS='${CORREO}' RESPONSABLE='${RESPONSABLE}' bash scripts/02_configurar_cloudwatch.sh
+          RESPONSABLE='${RESPONSABLE}' bash scripts/03_etiquetar.sh
+          bash scripts/04_auditar_tags.sh
+          chown -R ec2-user:ec2-user /opt/andys
+          EOF
+          # Convierte el script en el JSON que espera el documento AWS-RunShellScript (una línea por comando).
+          PARAMS="$(jq -Rn --rawfile s /tmp/configurar.sh '{commands: ($s | split("\n") | map(select(length > 0))), executionTimeout: ["3600"]}')"
+          # Envía el script a la EC2 y guarda el ID del comando.
+          CMD="$(aws ssm send-command --instance-ids "${INSTANCIA}" --document-name AWS-RunShellScript --comment "EFT 01-04" --parameters "${PARAMS}" --query Command.CommandId --output text)"
+          # Espera el resultado hasta 40 minutos (la primera construcción de imágenes es lenta).
+          for i in $(seq 1 80); do
+            # Estado actual del comando.
+            ESTADO="$(aws ssm get-command-invocation --command-id "${CMD}" --instance-id "${INSTANCIA}" --query Status --output text 2>/dev/null || echo Pending)"
+            # Sale del ciclo cuando el comando terminó, bien o mal.
+            case "${ESTADO}" in Success|Failed|Cancelled|TimedOut) break ;; esac
+            # Pausa entre consultas.
+            sleep 30
+          done
+          # Muestra las últimas líneas de la salida (SSM entrega hasta 24.000 caracteres).
+          aws ssm get-command-invocation --command-id "${CMD}" --instance-id "${INSTANCIA}" --query StandardOutputContent --output text | tail -n 60
+          # Muestra los errores, si los hubo.
+          aws ssm get-command-invocation --command-id "${CMD}" --instance-id "${INSTANCIA}" --query StandardErrorContent --output text | tail -n 30
+          # El paso falla si el script no terminó bien.
+          [ "${ESTADO}" = "Success" ] || { echo "Configuración con estado ${ESTADO}" >&2; exit 1; }
+
+      # Resumen visible en la ejecución, sin IP ni IDs (el log del repositorio público es público).
+      - name: Resumen
+        run: |
+          # Texto en Markdown para la página de la ejecución.
+          {
+            echo "### Infraestructura desplegada"
+            echo "1. Confirmar la suscripción SNS desde el correo de soporte."
+            echo "2. Obtener la IP en CloudFormation > ${PILA} > Outputs (no se publica aquí)."
+            echo "3. Abrir Grafana en el puerto 3000 y Prometheus en el 9090 desde la IP autorizada."
+            echo "4. Entrar a la EC2 con Session Manager y seguir docs/paso-a-paso.md, fase 3."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  # ---------------------------------------------------------------------------
+  # Destrucción: limpieza de CloudWatch/SNS y borrado de la pila
+  # ---------------------------------------------------------------------------
+  destruir:
+    # Solo si se eligió "destruir" y se confirmó con "si".
+    if: inputs.accion == 'destruir' && inputs.confirmar == 'si'
+    # Runner Linux hospedado por GitHub.
+    runs-on: ubuntu-latest
+    # Tope de tiempo de la destrucción.
+    timeout-minutes: 30
+    steps:
+      # Carga las credenciales temporales del Learner Lab.
+      - name: Credenciales del Learner Lab
+        # Acción oficial de AWS.
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          # Clave de acceso temporal.
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          # Clave secreta temporal.
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          # Token de sesión.
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          # Región de trabajo.
+          aws-region: ${{ env.AWS_REGION }}
+          # No imprime el ID de cuenta.
+          mask-aws-account-id: true
+
+      # Ejecuta 99_limpiar.sh dentro de la EC2 (borra filtros, alarmas, SNS, log group y dashboard).
+      - name: Limpiar recursos creados por 02 y 03
+        run: |
+          # Oculta el ID de cuenta en el log.
+          echo "::add-mask::$(aws sts get-caller-identity --query Account --output text)"
+          # ID de la instancia, si la pila existe.
+          INSTANCIA="$(aws cloudformation describe-stacks --stack-name "${PILA}" --query "Stacks[0].Outputs[?OutputKey=='InstanciaId'].OutputValue" --output text 2>/dev/null || true)"
+          # Sin pila no hay nada que limpiar en la EC2.
+          if [ -z "${INSTANCIA}" ] || [ "${INSTANCIA}" = "None" ]; then echo "La pila no existe."; exit 0; fi
+          # Oculta el ID de la instancia.
+          echo "::add-mask::${INSTANCIA}"
+          # Envía la limpieza con la confirmación que exige el script.
+          CMD="$(aws ssm send-command --instance-ids "${INSTANCIA}" --document-name AWS-RunShellScript --parameters "commands=[\"export HOME=/root AWS_REGION=${AWS_REGION}\",\"cd /opt/andys/eft\",\"CONFIRMAR=si bash scripts/99_limpiar.sh\"]" --query Command.CommandId --output text)"
+          # Espera hasta 5 minutos.
+          for i in $(seq 1 30); do
+            # Estado del comando.
+            ESTADO="$(aws ssm get-command-invocation --command-id "${CMD}" --instance-id "${INSTANCIA}" --query Status --output text 2>/dev/null || echo Pending)"
+            # Sale cuando terminó.
+            case "${ESTADO}" in Success|Failed|Cancelled|TimedOut) break ;; esac
+            # Pausa entre consultas.
+            sleep 10
+          done
+          # Informa el resultado sin detener la destrucción de la pila.
+          echo "Limpieza: ${ESTADO}"
+
+      # Borra la contraseña de Grafana de Parameter Store.
+      - name: Borrar parámetro de Grafana
+        # Si no existe, no es error.
+        run: aws ssm delete-parameter --name "${PARAM_GRAFANA}" || true
+
+      # Borra la pila: termina la EC2 y elimina el disco y el Security Group.
+      - name: Borrar pila CloudFormation
+        run: |
+          # Pide el borrado.
+          aws cloudformation delete-stack --stack-name "${PILA}"
+          # Espera a que termine (el Learner Lab cuenta también las instancias detenidas).
+          aws cloudformation wait stack-delete-complete --stack-name "${PILA}"
+          # Confirma.
+          echo "Pila ${PILA} eliminada."

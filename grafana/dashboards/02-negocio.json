@@ -67,7 +67,7 @@
       "id": 1,
       "title": "¿Se guardan las visitas que agendan los clientes?",
       "type": "stat",
-      "description": "Agendamientos guardados en BD / solicitados (1 min). SLO ≥ 99 %, SLA ≥ 98 %. El 14-nov cayó a 0 % durante 4 h 38 min sin ninguna alerta.",
+      "description": "Agendamientos guardados en BD / solicitados (1 min). SLO ≥ 99 %, SLA ≥ 98 %. El 14-nov cayó a 0 % y pasó 3 h 08 min sin detectarse.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

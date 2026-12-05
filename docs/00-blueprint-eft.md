@@ -41,8 +41,8 @@ Esto es **contingencia y no alta disponibilidad**. La EC2 es un punto único de 
 | AC-1 | Dashboard de Infraestructura | `monitoring/docker-compose.yml`, `monitoring/prometheus/prometheus.yml`, `monitoring/prometheus/rules/andys-recording.yml`, `grafana/dashboards/01-infraestructura.json`, consultas Q1–Q10 | Configuración de Prometheus (ind. 3, 5 %), ≥3 PromQL (ind. 4, 3 %), archivos comentados (ind. 5, 2 %), dashboards con semáforo (ind. 13) | 2.1, 2.2, 2.3, 1.3 |
 | AC-2 | Dashboard de Negocio | `grafana/dashboards/02-negocio.json`, Q11–Q13 | Integración de tipos de monitoreo (ind. 1, 3 %), umbrales SLA (ind. 2, 3 %), ind. 13 (9 %) | 1.1, 1.2 |
 | AC-3 | Dashboard de Costos y Pérdidas | `grafana/dashboards/03-costos-perdidas.json`, reglas `perdida:*` y `finops:*`, Q14–Q18 | Dashboard de costos (ind. 15, 8 %), FinOps (ind. 16, 8 %) | 4.1 |
-| AC-4 | Logs centralizados y dashboard unificado | `cloudwatch/amazon-cloudwatch-agent.json`, `cloudwatch/dashboard-unificado.json`, `cloudwatch/logs-insights/*.query` | Dashboard unificado de CloudWatch (ind. 6, 5 %), trazabilidad (ind. 14, **18 %**) | 3.1, 3.3 |
-| AC-5 | Alarma de negocio con SNS | `cloudwatch/metric-filters.json`, `cloudwatch/alarmas.json`, `scripts/02_configurar_cloudwatch.sh`, capturas en `evidencias/` | Alarma y notificación (ind. 7, 5 %), justificación de alertas (ind. 10, 9 %), trazabilidad (ind. 14) | 3.2 |
+| AC-4 | Logs centralizados y dashboard unificado | `cloudwatch/amazon-cloudwatch-agent.json`, `cloudwatch/dashboard-unificado.json` (incluye las consultas de Logs Insights; lo genera `scripts/generar_dashboards.py`) | Dashboard unificado de CloudWatch (ind. 6, 5 %), trazabilidad (ind. 14, **18 %**) | 3.1, 3.3 |
+| AC-5 | Alarma de negocio con SNS | `scripts/02_configurar_cloudwatch.sh` (crea los filtros métricos y las alarmas), capturas en `evidencias/` | Alarma y notificación (ind. 7, 5 %), justificación de alertas (ind. 10, 9 %), trazabilidad (ind. 14) | 3.2 |
 | AC-6 | Etiquetado FinOps | `finops/taxonomia-tags.md`, `scripts/03_etiquetar.sh`, `scripts/04_auditar_tags.sh`, `evidencias/auditoria_etiquetas.csv` | Taxonomía de tags (ind. 8, 2 %) | 4.2 |
 | AC-7 | Proyección financiera | `finops/costo-observabilidad.csv`, `finops/proyeccion-roi.csv`, alarma FinOps de ingesta, README §4 FinOps | Proyección (ind. 9, 2 %), FinOps gerencial (ind. 16) | 4.1, 4.3 |
 
@@ -129,7 +129,7 @@ andysmotors-eft/
 ├── docs/
 │   ├── 00-blueprint-eft.md           # este documento
 │   ├── arquitectura.drawio / .png
-│   └── presentacion-ejecutiva.pptx
+│   └── presentacion-ejecutiva.pptx   # pendiente: aún no existe en el repositorio
 ├── monitoring/
 │   ├── docker-compose.yml            # prometheus, grafana, node_exporter (comentado)
 │   ├── .env.example                  # GF_SECURITY_ADMIN_PASSWORD=<definir>
@@ -147,10 +147,7 @@ andysmotors-eft/
 │       └── 03-costos-perdidas.json
 ├── cloudwatch/
 │   ├── amazon-cloudwatch-agent.json
-│   ├── metric-filters.json
-│   ├── alarmas.json
-│   ├── dashboard-unificado.json      # plantilla con ${ACCOUNT_ID} y ${INSTANCE_ID}
-│   └── logs-insights/                # una consulta por archivo
+│   └── dashboard-unificado.json      # plantilla con ${ACCOUNT_ID} y ${INSTANCE_ID}; trae las consultas de Logs Insights; lo genera scripts/generar_dashboards.py
 ├── finops/
 │   ├── taxonomia-tags.md
 │   ├── costo-observabilidad.csv
@@ -164,7 +161,7 @@ andysmotors-eft/
 │   └── 99_limpiar.sh
 └── evidencias/
     ├── bitacora/                     # bitacora_incidente_<marca>.csv, trafico_*.log
-    ├── gif/                          # infra, negocio, costos (antes, durante, después)
+    ├── gifs/                         # infra, negocio, costos (antes, durante, después)
     ├── capturas/                     # Targets UP, PromQL, alarma en ALARM, correo SNS, tags
     ├── alarm_history.json
     └── mttd_resultados.csv
@@ -588,8 +585,8 @@ Auditoría: `scripts/04_auditar_tags.sh` usa `resourcegroupstaggingapi get-resou
 | CloudWatch Logs: almacenamiento | USD 0,03 por GB-mes | Verificado | ídem |
 | Alarma estándar / de alta resolución | USD 0,10 / 0,30 por métrica de alarma al mes | Verificado | ídem |
 | Capa gratuita de CloudWatch | 10 métricas, 10 alarmas, 5 GB de logs, 3 dashboards, 1 M de solicitudes de API | Verificado | ídem |
-| Dashboard | USD 3,00 al mes por encima de los 3 gratuitos | **PENDIENTE DE VERIFICAR** en la página oficial (fuentes secundarias y EP4) | ídem |
-| Logs Insights | USD 0,005 por GB escaneado | **PENDIENTE DE VERIFICAR** (fuentes secundarias) | ídem |
+| Dashboard | USD 3,00 al mes por encima de los 3 gratuitos | Verificado de forma indirecta el 2026-12-05 (página oficial y fuentes secundarias) | ídem |
+| Logs Insights | USD 0,005 por GB escaneado | Verificado el 2026-12-05 en la AWS Price List API (us-east-1) | ídem |
 | SNS | USD 0,50 por millón de solicitudes (1 M gratis); email USD 2,00 por 100.000 (1.000 gratis) | Verificado de forma parcial (FAQ oficial; la página de precios no cargó la tabla) | aws.amazon.com/sns/faqs/ |
 
 ### 7.3 Costo mensual de la solución (24x7, 730 h, sin capa gratuita, criterio conservador de la EP4)
@@ -646,7 +643,7 @@ Incluso en el peor caso de la tabla (0,5 al año y 50 %), el beneficio es unas 4
 ## 8. Plan de simulación y medición del MTTD
 
 **Antes de simular (lista bloqueante):**
-- Targets 9/9 `UP`.
+- Targets 10/10 `UP`.
 - Filtros métricos creados.
 - Suscripción SNS confirmada.
 - Alarmas en `OK` o `INSUFFICIENT_DATA`.
@@ -660,7 +657,7 @@ Incluso en el peor caso de la tabla (0,5 al año y 50 %), el beneficio es unas 4
 2. Corrida final con la velocidad por defecto, **x6 (~62 min)**:
    ```bash
    tmux new -s inc
-   export ANDYS_ADMIN_TOKEN=andys-lab   # el mismo valor del .env
+   export ANDYS_ADMIN_TOKEN=<token-admin-del-lab>   # el mismo valor del .env
    python3 scripts/simular_incidente.py --salida ~/andysmotors-eft/evidencias/bitacora/
    ```
 
@@ -706,7 +703,7 @@ Lectura honesta para el README:
 |---|---|---|---|
 | R1 | Alta | La sesión del Learner Lab (unas 4 h) expira o se pierde SSH durante la corrida de 62 min | Sesión nueva, `tmux`/`nohup`, prueba en seco a x12. Con Ctrl+C el script apaga todas las fallas |
 | R2 | Alta | Filtros métricos creados después del inicio o suscripción SNS sin confirmar: sin evidencia para los indicadores 7 y 14 | Lista bloqueante de §8 y captura del estado confirmado |
-| R3 | Alta | Prometheus no resuelve los targets: la red no se llama `demo_andys`, o el gateway queda fuera (H12) | `docker network ls` y captura de Status > Targets 9/9 UP antes de simular |
+| R3 | Alta | Prometheus no resuelve los targets: la red no se llama `demo_andys`, o el gateway queda fuera (H12) | `docker network ls` y captura de Status > Targets 10/10 UP antes de simular |
 | R4 | Alta | SPOF: una sola EC2 aloja la aplicación y el monitoreo; si cae, Prometheus y Grafana caen con ella | Alarma `Pipeline-Logs` con `breaching` en CloudWatch. Se declara como contingencia, no como HA |
 | R5 | Media | La zona horaria de la bitácora es UTC en la EC2 y Chile en el PC de grabación | Medir con `hora_real_utc`; Grafana en UTC durante la grabación, o declarar la zona |
 | R6 | Media | Disponibilidad base de Pagos ≈ 99,0 % por diseño (H4): el panel queda naranja aun sin falla | Explicarlo como hallazgo: el SLO de 99,5 % no es alcanzable sin reintentos frente al proveedor (sería un AC nuevo) |
@@ -747,15 +744,15 @@ Lectura honesta para el README:
 - [CloudWatch Omni pricing (referencia de Logs Insights)](https://aws.amazon.com/cloudwatch/omni/pricing/)
 - [re:Post, Understanding CloudWatch Costs](https://www.repost.aws/articles/ARJhe7eJ4UQeC6vrhX33TtiQ/understanding-cloudwatch-costs-why-your-bill-jumped-what-s-driving-it-and-how-to-cut-it)
 
-Archivos locales relevantes:
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\EFT\eft_ady1103_monitoreo_y_observabilidad.md`
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\ADY1103-Activities\Casos\AndysMotors\eft\POST-MORTEM.md`
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\ADY1103-Activities\Casos\AndysMotors\eft\README.md`
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\ADY1103-Activities\Casos\AndysMotors\eft\scripts\simular_incidente.py`
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\ADY1103-Activities\Casos\AndysMotors\demo\docker-compose.yml`
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\ADY1103-Activities\Casos\AndysMotors\demo\app\src\lib\` (metrics.js, servidor.js, cliente.js, db.js, fallas.js, logger.js)
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\ADY1103-Activities\Casos\AndysMotors\demo\app\src\servicios\` (agenda.js, crm.js, pagos.js, gateway.js, web.js, stock.js)
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\EA3\Entrega\config\amazon-cloudwatch-agent.json`
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\EA3\Resultados\resultados\filtros_metricos.json`
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\EA3\Resultados\resultados\alarmas.json`
-- `C:\Users\Marcelo\Documents\Duoc\Semestre-6\Monitoreo\EA4\Informe\Informe_EP4_borrador.md`
+Archivos locales relevantes (rutas relativas a la raíz del repositorio):
+- `eft_ady1103_monitoreo_y_observabilidad.md`
+- `../ADY1103-Activities/Casos/AndysMotors/eft/POST-MORTEM.md`
+- `../ADY1103-Activities/Casos/AndysMotors/eft/README.md`
+- `../ADY1103-Activities/Casos/AndysMotors/eft/scripts/simular_incidente.py`
+- `../ADY1103-Activities/Casos/AndysMotors/demo/docker-compose.yml`
+- `../ADY1103-Activities/Casos/AndysMotors/demo/app/src/lib/` (metrics.js, servidor.js, cliente.js, db.js, fallas.js, logger.js)
+- `../ADY1103-Activities/Casos/AndysMotors/demo/app/src/servicios/` (agenda.js, crm.js, pagos.js, gateway.js, web.js, stock.js)
+- `../EA3/Entrega/config/amazon-cloudwatch-agent.json`
+- `../EA3/Resultados/resultados/filtros_metricos.json`
+- `../EA3/Resultados/resultados/alarmas.json`
+- `../EA4/Informe/Informe_EP4_borrador.md`

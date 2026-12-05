@@ -1,0 +1,238 @@
+# =============================================================================
+# ec2-monitoreo.yaml - Infraestructura del EFT Andys Motors (AC-1) en CloudFormation
+# La despliega el workflow .github/workflows/desplegar.yml; no contiene credenciales.
+# Crea una EC2 t3.medium con Docker, el caso del docente y este repositorio clonados,
+# y un Security Group que solo abre Grafana y Prometheus a la IP del administrador.
+# Se elige CloudFormation porque el estado queda en AWS (la pila): el runner de
+# GitHub no guarda estado y borrar la pila elimina todo lo creado aquí.
+# =============================================================================
+
+# Versión del formato de plantillas de CloudFormation (la única vigente).
+AWSTemplateFormatVersion: "2010-09-09"
+# Descripción visible en la consola de CloudFormation.
+Description: EFT ADY1103 - EC2 de monitoreo y caso Andys Motors (INC-2026-1114)
+
+# --- Parámetros: valores que entrega el workflow en cada despliegue ----------
+Parameters:
+  # Tipo de instancia del blueprint; el Learner Lab permite familias t2/t3 pequeñas.
+  TipoInstancia:
+    # Se recibe como texto.
+    Type: String
+    # t3.medium: 2 vCPU y 4 GiB, suficiente para el caso más el stack de monitoreo.
+    Default: t3.medium
+    # Lista cerrada para no lanzar por error un tipo que el laboratorio rechaza.
+    AllowedValues: [t3.small, t3.medium, t3.large]
+  # AMI de Amazon Linux 2023 resuelta desde el parámetro público de AWS (siempre la última).
+  AmiId:
+    # Tipo especial: CloudFormation lee el valor del parámetro SSM al desplegar.
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    # Ruta pública de la AMI AL2023 x86_64 con kernel 6.1.
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-6.1-x86_64
+  # Rango CIDR del equipo del estudiante (su IP pública /32); llega desde un secreto.
+  IpAdmin:
+    # Se recibe como texto.
+    Type: String
+    # Exige el formato a.b.c.d/n para no abrir puertos con un valor mal escrito.
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    # Mensaje si el formato no calza.
+    ConstraintDescription: debe ser un CIDR, por ejemplo 200.1.2.3/32
+    # No se muestra en la consola ni en los eventos de la pila.
+    NoEcho: true
+  # Par de claves para SSH de respaldo (en el Learner Lab existe "vockey"); vacío = sin SSH.
+  ParClaves:
+    # Se recibe como texto.
+    Type: String
+    # Por defecto se usa el par del laboratorio.
+    Default: vockey
+  # Repositorio público de este EFT, que la EC2 clona para tener los scripts.
+  RepoEft:
+    # Se recibe como texto.
+    Type: String
+    # Repositorio del estudiante.
+    Default: https://github.com/mdelrio96/EFT-ADY1103-MDELRIO.git
+  # Rama o commit de este repositorio que se despliega.
+  RamaEft:
+    # Se recibe como texto.
+    Type: String
+    # El workflow pasa el commit exacto que lo disparó.
+    Default: main
+  # Repositorio público del docente con el caso (demo/) y el simulador (eft/scripts/).
+  RepoCaso:
+    # Se recibe como texto.
+    Type: String
+    # Repositorio del curso.
+    Default: https://github.com/asanchezo-duoc/ADY1103-Activities.git
+
+# --- Condiciones -------------------------------------------------------------
+Conditions:
+  # Verdadera si se entregó un par de claves; habilita SSH y la clave en la instancia.
+  ConSsh: !Not [!Equals [!Ref ParClaves, ""]]
+
+# --- Recursos ----------------------------------------------------------------
+Resources:
+  # Security Group de la instancia, en la VPC por defecto del laboratorio.
+  GrupoSeguridad:
+    # Tipo de recurso: grupo de seguridad de EC2.
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      # Descripción obligatoria del grupo.
+      GroupDescription: EFT Andys - Grafana y Prometheus solo desde la IP del administrador
+      # Reglas de entrada: nada queda abierto a 0.0.0.0/0.
+      SecurityGroupIngress:
+        # Grafana (dashboards) solo desde la IP del estudiante.
+        - IpProtocol: tcp
+          # Puerto inicial.
+          FromPort: 3000
+          # Puerto final.
+          ToPort: 3000
+          # Origen permitido.
+          CidrIp: !Ref IpAdmin
+          # Motivo de la regla.
+          Description: Grafana
+        # Prometheus (Status > Targets y consultas PromQL) solo desde la IP del estudiante.
+        - IpProtocol: tcp
+          # Puerto inicial.
+          FromPort: 9090
+          # Puerto final.
+          ToPort: 9090
+          # Origen permitido.
+          CidrIp: !Ref IpAdmin
+          # Motivo de la regla.
+          Description: Prometheus
+        # Sitio del caso detrás de HAProxy, para verlo desde el navegador.
+        - IpProtocol: tcp
+          # Puerto inicial.
+          FromPort: 80
+          # Puerto final.
+          ToPort: 80
+          # Origen permitido.
+          CidrIp: !Ref IpAdmin
+          # Motivo de la regla.
+          Description: Sitio Andys Motors (HAProxy)
+        # SSH de respaldo, solo si hay par de claves; si no, se omite la regla.
+        - !If
+          # Condición evaluada.
+          - ConSsh
+          # Regla cuando hay par de claves.
+          - IpProtocol: tcp
+            # Puerto inicial.
+            FromPort: 22
+            # Puerto final.
+            ToPort: 22
+            # Origen permitido.
+            CidrIp: !Ref IpAdmin
+            # Motivo de la regla.
+            Description: SSH de respaldo
+          # Sin par de claves no se agrega nada.
+          - !Ref AWS::NoValue
+      # Etiquetas FinOps del grupo (taxonomía de finops/taxonomia-tags.md).
+      Tags:
+        - { Key: Name, Value: andys-eft-sg }
+        - { Key: Plataforma, Value: multiple }
+        - { Key: AccionCorrectiva, Value: AC-1 }
+
+  # Plantilla de lanzamiento solo para las opciones de metadatos de la instancia.
+  PlantillaLanzamiento:
+    # Tipo de recurso: plantilla de lanzamiento de EC2.
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      # Datos de la plantilla.
+      LaunchTemplateData:
+        # IMDSv2 obligatorio; 2 saltos para que los contenedores (Grafana) también lleguen al servicio de metadatos.
+        MetadataOptions:
+          # Exige token de sesión (IMDSv2).
+          HttpTokens: required
+          # Límite de saltos 2: cubre la red puente de Docker (limitación descrita en README 4.10).
+          HttpPutResponseHopLimit: 2
+          # Servicio de metadatos habilitado (lo usan 02 y 03 para leer el ID de la instancia).
+          HttpEndpoint: enabled
+
+  # Instancia única del blueprint: caso, Prometheus, Grafana, node_exporter y agente de CloudWatch.
+  Instancia:
+    # Tipo de recurso: instancia EC2.
+    Type: AWS::EC2::Instance
+    Properties:
+      # Tipo de instancia del parámetro.
+      InstanceType: !Ref TipoInstancia
+      # AMI Amazon Linux 2023 resuelta al desplegar.
+      ImageId: !Ref AmiId
+      # Perfil del laboratorio (no se pueden crear roles): da permisos de CloudWatch, SNS, SSM y tags.
+      IamInstanceProfile: LabInstanceProfile
+      # Par de claves solo si se pidió SSH de respaldo.
+      KeyName: !If [ConSsh, !Ref ParClaves, !Ref AWS::NoValue]
+      # Grupo de seguridad creado arriba.
+      SecurityGroupIds: [!GetAtt GrupoSeguridad.GroupId]
+      # Opciones de metadatos (IMDSv2) desde la plantilla de lanzamiento: la instancia no las acepta directo.
+      LaunchTemplate:
+        # Plantilla definida abajo.
+        LaunchTemplateId: !Ref PlantillaLanzamiento
+        # Última versión de esa plantilla.
+        Version: !GetAtt PlantillaLanzamiento.LatestVersionNumber
+      # Disco raíz gp3 de 20 GB, como en finops/costo-observabilidad.csv.
+      BlockDeviceMappings:
+        # Dispositivo raíz de AL2023.
+        - DeviceName: /dev/xvda
+          Ebs:
+            # Tamaño en GB.
+            VolumeSize: 20
+            # Tipo de volumen.
+            VolumeType: gp3
+            # Se borra al terminar la instancia (no deja costos huérfanos).
+            DeleteOnTermination: true
+            # Cifrado en reposo con la clave administrada por AWS.
+            Encrypted: true
+      # Etiquetas propias de la instancia; las comunes (Proyecto, Entorno, Responsable,
+      # CentroDeCostos) llegan como etiquetas de la pila y 03_etiquetar.sh las verifica.
+      Tags:
+        - { Key: Name, Value: andys-eft-monitoreo }
+        - { Key: Plataforma, Value: multiple }
+        - { Key: AccionCorrectiva, Value: AC-1 }
+      # Script de primer arranque: instala dependencias y clona los dos repositorios.
+      # No levanta el stack: eso lo hace el workflow con 01-04 cuando la contraseña de Grafana ya está en SSM.
+      UserData:
+        # CloudFormation exige el script en Base64.
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # Detiene el script ante cualquier error y deja traza en /var/log/cloud-init-output.log.
+          set -euxo pipefail
+          # Actualiza los paquetes del sistema.
+          dnf update -y
+          # Instala Docker, git, tmux (para la simulación) y jq (para leer JSON en los scripts).
+          dnf install -y docker git tmux jq python3
+          # Habilita y arranca Docker.
+          systemctl enable --now docker
+          # Permite a ec2-user usar Docker sin sudo.
+          usermod -aG docker ec2-user
+          # Carpeta de plugins de Docker CLI para instalar Compose v2.
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          # Descarga una versión fija de Docker Compose (la misma que usa el caso del docente).
+          curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64 -o /usr/local/lib/docker/cli-plugins/docker-compose
+          # Lo deja ejecutable.
+          chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+          # Carpeta de trabajo común.
+          mkdir -p /opt/andys
+          # Clona el caso del docente (demo/ y eft/scripts/simular_incidente.py), solo el último commit.
+          git clone --depth 1 ${RepoCaso} /opt/andys/ADY1103-Activities
+          # Crea el .env del caso desde su ejemplo si no existe (valores de laboratorio).
+          cd /opt/andys/ADY1103-Activities/Casos/AndysMotors/demo && [ -f .env ] || cp .env.example .env
+          # Clona este repositorio en la rama o commit indicado.
+          git clone ${RepoEft} /opt/andys/eft && git -C /opt/andys/eft checkout ${RamaEft}
+          # Entrega ambas carpetas a ec2-user para trabajar por Session Manager o SSH.
+          chown -R ec2-user:ec2-user /opt/andys
+          # Marca de fin: el workflow espera este archivo antes de ejecutar 01-04.
+          touch /opt/andys/.arranque-listo
+
+# --- Salidas: las lee el workflow -------------------------------------------
+Outputs:
+  # ID de la instancia, para enviar comandos por SSM.
+  InstanciaId:
+    # Descripción de la salida.
+    Description: ID de la EC2 de monitoreo
+    # Valor.
+    Value: !Ref Instancia
+  # IP pública, para abrir Grafana y Prometheus (el workflow la enmascara en los logs).
+  IpPublica:
+    # Descripción de la salida.
+    Description: IP pública de la EC2
+    # Valor.
+    Value: !GetAtt Instancia.PublicIp

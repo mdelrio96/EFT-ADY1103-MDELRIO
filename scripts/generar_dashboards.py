@@ -323,8 +323,8 @@ def dash_infraestructura():
                    overrides=[{
                        # Regla de color solo para la serie "Activos".
                        "matcher": {"id": "byName", "options": "Activos"},
-                       # Se pinta rojo si hay menos de 9 targets activos (los obligatorios).
-                       "properties": [{"id": "thresholds", "value": umbrales([(9, VERDE)], base=ROJO)}],
+                       # Se pinta rojo si hay menos de 10 targets activos (los 10 de prometheus.yml).
+                       "properties": [{"id": "thresholds", "value": umbrales([(10, VERDE)], base=ROJO)}],
                    }]))
     # Panel 2 (time series apilada): CPU por modo para descartar saturación como causa.
     p.append(panel("CPU de la EC2 por modo (%)", "timeseries",
@@ -437,7 +437,7 @@ def dash_negocio():
                    [q("negocio:agenda_exito:ratio_rate1m", "Éxito agenda")],
                    0, 0, 8, 7, "percentunit",
                    umbral=umbrales_invertidos(0.98, 0.99, 0.995),
-                   descripcion="Agendamientos guardados en BD / solicitados (1 min). SLO ≥ 99 %, SLA ≥ 98 %. El 14-nov cayó a 0 % durante 4 h 38 min sin ninguna alerta.",
+                   descripcion="Agendamientos guardados en BD / solicitados (1 min). SLO ≥ 99 %, SLA ≥ 98 %. El 14-nov cayó a 0 % y pasó 3 h 08 min sin detectarse.",
                    opciones=OPC_STAT, minimo=0, maximo=1, decimales=1))
     # Panel 2 (time series): brecha entre lo que el sitio cree y lo que guarda la BD.
     p.append(panel("Visitas pedidas, \"confirmadas\" por el sitio y guardadas (por minuto)", "timeseries",
@@ -720,7 +720,7 @@ def dash_cloudwatch():
         [{"expression": "100 * m1 / m2", "label": "Pagos fallidos %", "id": "e1"}],
         ["AndysMotors", "PagosFallidos", {"id": "m1", "visible": False}],
         ["AndysMotors", "PagosTotales", {"id": "m2", "visible": False}],
-    ], 16, 4, 8, 4, anotaciones=[{"label": "Normal ~6 %", "value": 6, "color": "#ff7f0e"},
+    ], 16, 4, 8, 4, anotaciones=[{"label": "Límite verde 6 %", "value": 6, "color": "#ff7f0e"},
                                  {"label": "Alarma 10 %", "value": 10, "color": "#d62728"}]))
     # Widget 6 (metric math): pérdida estimada en CLP desde logs.
     w.append(w_met("Pérdida estimada desde logs (CLP por minuto)", [
