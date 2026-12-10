@@ -65,7 +65,7 @@ Hay tres alternativas para que Prometheus, corriendo en un contenedor, alcance l
 - Nombre de la red del caso: Compose antepone el nombre del proyecto, que es la carpeta `demo`, así que la red queda como **`demo_andys`** (**VERIFICAR** con `docker network ls | grep andys`).
 - node_exporter corre con `network_mode: host` y `pid: host`, y monta `/` como `/host:ro,rslave`, para medir la CPU, la memoria, el disco y la **red real del host**. Prometheus lo alcanza en `host.docker.internal:9100` gracias a `extra_hosts: ["host.docker.internal:host-gateway"]`.
 - Grafana solo está en la red `monitoreo` y consulta `http://prometheus:9090`.
-- Puertos publicados: 9090 y 3000 solo hacia "Mi IP" en el Security Group. El 9100 no se abre en el SG.
+- Puertos publicados: 80, 3000, 9090 y 22 abiertos a `0.0.0.0/0` en el Security Group (la pauta no pide restringir por IP). El 9100 no se abre en el SG.
 
 ### 2.2 Scrape targets
 

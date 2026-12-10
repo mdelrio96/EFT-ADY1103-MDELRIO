@@ -16,9 +16,8 @@ El Learner Lab no deja crear roles IAM, así que GitHub no puede usar OIDC. La p
 
 ## Fase 0. Antes de empezar (5 minutos, una sola vez)
 
-1. Obtener la IP pública del equipo abriendo https://checkip.amazonaws.com en el navegador. Anotar el número (por ejemplo `200.1.2.3`).
-2. Tener a mano: contraseña de Grafana (la eliges tú) y correo de soporte para las alarmas.
-3. Subir los workflows si aún no están en GitHub (ya están en `main`). Revisar en la pestaña **Actions** que **Validar configuración** esté en verde.
+1. Tener a mano: contraseña de Grafana (la eliges tú) y correo de soporte para las alarmas.
+2. Subir los workflows si aún no están en GitHub (ya están en `main`). Revisar en la pestaña **Actions** que **Validar configuración** esté en verde.
 
 Los datos de la EC2 no se cargan en GitHub antes de desplegar: se escriben en el formulario de la fase 2.
 
@@ -34,12 +33,11 @@ Los datos de la EC2 no se cargan en GitHub antes de desplegar: se escriben en el
    gh secret set AWS_SESSION_TOKEN     --body "$(aws configure get aws_session_token)"
    ```
 
-4. Si la IP de tu equipo cambió desde la última vez, usa la nueva en el campo `ip_admin` de la fase 2.
-5. AWS Details > Download PEM: guardar `labsuser.pem` fuera del repositorio (respaldo para SSH y para descargar evidencias).
+4. AWS Details > Download PEM: guardar `labsuser.pem` fuera del repositorio (respaldo para SSH y para descargar evidencias).
 
 ## Fase 2. Despliegue por la pipeline (20 a 30 minutos, casi todo espera)
 
-1. Actions > **Desplegar infraestructura (Learner Lab)** > Run workflow. Completar el formulario: `accion = desplegar`, `ip_admin` (paso 1 de la fase 0), `gf_password`, `correo_alertas` y `responsable` (formato `nombre.apellido`).
+1. Actions > **Desplegar infraestructura (Learner Lab)** > Run workflow. Completar el formulario: `accion = desplegar`, `gf_password`, `correo_alertas` y `responsable` (formato `nombre.apellido`).
 2. Esperar el verde. Si falla en el primer paso, las credenciales vencieron: repetir la fase 1.
 3. Abrir el correo de `CORREO_ALERTAS` y **confirmar la suscripción de SNS**. Sin esto no llega el correo de la alarma y se pierde la captura `c13`.
 4. Consola de AWS > CloudFormation > `andys-eft-monitoreo` > Outputs: anotar la IP pública (no se sube al repositorio).
@@ -52,12 +50,39 @@ Entrar a la EC2 por EC2 > instancia `andys-eft-monitoreo` > Connect > Session Ma
 ```bash
 sudo su - ec2-user
 cd /opt/andys/eft
+export AWS_REGION=us-east-1
 ```
 
-1. **`c01-targets-up.png`**: Prometheus > Status > Targets con 10 de 10 en `UP`. Si alguno está caído, no seguir.
-2. **`c06-docker-stats.png`**: `docker stats --no-stream` en la EC2.
-3. **`c07-sns-confirmada.png`**: consola de SNS > tópico `andysmotors-alertas` > Subscriptions, estado Confirmed.
-4. Revisar que las alarmas estén en `OK` o `INSUFFICIENT_DATA` (CloudWatch > Alarms) y que `docker network ls` muestre `demo_andys`.
+Estas tres líneas se repiten en cada terminal nueva de la EC2. Las capturas de pantalla se toman en el equipo (Windows: `Win + Shift + S`) y se guardan en `evidencias/capturas/` del repositorio local.
+
+1. **`c01-targets-up.png`**: en el navegador, `http://<ip>:9090/targets`, con 10 de 10 en `UP`. Si alguno está caído, no seguir. Comprobación por terminal:
+
+   ```bash
+   curl -s http://localhost:9090/api/v1/targets | jq -r '.data.activeTargets[] | "\(.health)  \(.labels.job)"' | sort
+   ```
+
+2. **`c06-docker-stats.png`**:
+
+   ```bash
+   docker stats --no-stream
+   ```
+
+3. **`c07-sns-confirmada.png`**: consola de SNS > tópico `andysmotors-alertas` > Subscriptions, estado Confirmed. La alternativa por terminal no muestra el correo ni el ID de cuenta; `True` significa confirmada:
+
+   ```bash
+   TOPIC_ARN="$(aws sns list-topics --query "Topics[?ends_with(TopicArn, ':andysmotors-alertas')].TopicArn" --output text)"
+   aws sns list-subscriptions-by-topic --topic-arn "$TOPIC_ARN" \
+     --query 'Subscriptions[].[Protocol, SubscriptionArn != `PendingConfirmation`]' --output table
+   ```
+
+4. Lista bloqueante (no se captura): alarmas en `OK` o `INSUFFICIENT_DATA`, filtros métricos creados y red `demo_andys`.
+
+   ```bash
+   aws cloudwatch describe-alarms --alarm-name-prefix AndysMotors- --query 'MetricAlarms[].[AlarmName,StateValue]' --output table
+   aws logs describe-metric-filters --log-group-name /andysmotors/plataformas --query 'metricFilters[].filterName' --output table
+   docker network ls | grep demo_andys
+   ```
+
 5. En Grafana, dejar los tres dashboards abiertos en pestañas, con refresco de 5 s.
 
 ## Fase 4. Prueba en seco a velocidad x12 (unos 35 minutos)
@@ -75,7 +100,12 @@ Al terminar, borrar la bitácora de prueba (`rm /opt/andys/eft/evidencias/bitaco
 ## Fase 5. Corrida final a x6 con grabación (unos 65 minutos)
 
 1. Abrir OBS y empezar a grabar la pantalla completa (1920x1080, 30 fps), con el reloj visible.
-2. Anotar la hora de inicio en la EC2: `date -u`.
+2. Guardar la hora de inicio en la EC2:
+
+   ```bash
+   date -u +%Y-%m-%dT%H:%M:%SZ | tee evidencias/inicio_utc.txt
+   ```
+
 3. Lanzar la simulación:
 
    ```bash
@@ -102,17 +132,96 @@ Al terminar, borrar la bitácora de prueba (`rm /opt/andys/eft/evidencias/bitaco
 
 5. Detener la grabación cuando todos los paneles vuelvan a verde.
 
+### Comandos para las capturas durante la simulación
+
+Abrir una **segunda** sesión en la EC2 (la primera queda con la simulación) y repetir las tres líneas del inicio de la fase 3.
+
+**PromQL (`c02` a `c05`)**: en `http://<ip>:9090/graph`, pegar la consulta, pulsar Execute y capturar la pestaña Graph con la consulta visible.
+
+`c02-promql-cpu.png` (minuto 0 a 10):
+
+```promql
+100 * sum by (mode) (rate(node_cpu_seconds_total{mode!="idle"}[1m])) / scalar(count(count by (cpu) (node_cpu_seconds_total)))
+```
+
+`c03-promql-p95.png` (minuto 21 en adelante):
+
+```promql
+servicio:http_latencia_p95:1m
+```
+
+`c04-promql-dependencia.png` (minuto 27 en adelante):
+
+```promql
+topk(3, destino:dependencia_latencia_p95:1m)
+```
+
+`c05-promql-bd-transversal.png` (minuto 21 en adelante):
+
+```promql
+count(servicio:http_latencia_p95:1m{servicio=~"stock|agenda|crm|pagos"} > 0.5) >= 3
+```
+
+**Trazabilidad (`c08` a `c13`)**, desde el minuto 12, siguiendo un mismo `request_id`:
+
+1. **`c08-trazab-1-log-local.png`**:
+
+   ```bash
+   LINEA="$(sudo grep 'agendamiento descartado sin persistir' /var/log/andysmotors/agenda.log | tail -n1)"
+   echo "$LINEA"
+   echo "$LINEA" | jq -r .request_id
+   ```
+
+2. **`c09-trazab-2-log-stream.png`**: CloudWatch > Log groups > `/andysmotors/plataformas` > stream `agenda`, buscar el `request_id` entre comillas. Comprobación por terminal:
+
+   ```bash
+   aws logs filter-log-events --log-group-name /andysmotors/plataformas --log-stream-names agenda \
+     --filter-pattern "\"$(echo "$LINEA" | jq -r .request_id)\"" --query 'events[].message' --output text
+   ```
+
+3. **`c10-trazab-3-test-metric-filter.png`** (usa la variable `LINEA` del paso 1):
+
+   ```bash
+   aws logs test-metric-filter \
+     --filter-pattern '{ $.mensaje = "agendamiento descartado sin persistir" }' \
+     --log-event-messages "$LINEA"
+   ```
+
+4. **`c11-trazab-4-metrica.png`**: CloudWatch > Metrics > `AndysMotors` > `AgendamientosDescartados`, estadístico Sum, periodo 1 minuto.
+5. **`c12-trazab-5-alarma-alarm.png`**: CloudWatch > Alarms > `AndysMotors-Agenda-Silenciosa` > History, con la alarma en `ALARM`. Comprobación por terminal:
+
+   ```bash
+   aws cloudwatch describe-alarms --alarm-names AndysMotors-Agenda-Silenciosa \
+     --query 'MetricAlarms[].[AlarmName,StateValue,StateUpdatedTimestamp]' --output table
+   ```
+
+6. **`c13-trazab-6-correo-sns.png`**: correo de la alarma en la bandeja, con la hora visible.
+
+**`c16-alertas-prometheus.png`** (minuto 28 a 35): `http://<ip>:9090/alerts`, con alguna alerta en `firing`.
+
 ## Fase 6. Cierre de evidencias en la EC2 (15 minutos)
 
 1. **`c15-dashboard-cloudwatch.png`**: CloudWatch > Dashboards > `AndysMotors-EFT-Unificado`.
-2. **`c14-trazab-7-bitacora.png`**: abrir `evidencias/bitacora/bitacora_incidente_*.csv` y capturar la fila `ON` de `agenda_silenciosa` con su `hora_real_utc`.
-3. **`c17-auditoria-tags.png`**: `bash scripts/04_auditar_tags.sh` y capturar la salida.
-4. Historial de alarmas y MTTD (`<inicio_utc>` es la hora del paso 2 de la fase 5):
+2. **`c14-trazab-7-bitacora.png`**: capturar el encabezado y la fila `ON` de `agenda_silenciosa` con su `hora_real_utc`:
+
+   ```bash
+   cd /opt/andys/eft
+   grep -hE 'hora_real_utc|agenda_silenciosa' evidencias/bitacora/bitacora_incidente_*.csv | column -s, -t
+   ```
+
+3. **`c17-auditoria-tags.png`**: capturar la salida, tapando el ID de cuenta y los ARN:
+
+   ```bash
+   export AWS_REGION=us-east-1
+   bash scripts/04_auditar_tags.sh
+   ```
+
+4. Historial de alarmas y MTTD (la hora de inicio sale del archivo del paso 2 de la fase 5):
 
    ```bash
    export AWS_REGION=us-east-1
    aws cloudwatch describe-alarm-history --alarm-types MetricAlarm --history-item-type StateUpdate \
-     --start-date <inicio_utc> --end-date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --output json > evidencias/alarm_history.json
+     --start-date "$(cat evidencias/inicio_utc.txt)" --end-date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --output json > evidencias/alarm_history.json
    python3 scripts/medir_mttd.py --bitacora evidencias/bitacora/bitacora_incidente_*.csv \
      --historial evidencias/alarm_history.json --prometheus http://localhost:9090
    ```
@@ -153,6 +262,6 @@ Al terminar, borrar la bitácora de prueba (`rm /opt/andys/eft/evidencias/bitaco
 |---|---|---|
 | El workflow falla en "Verificar sesión" | Credenciales del laboratorio vencidas | Fase 1, pasos 2 y 3 |
 | "Esperar arranque de la EC2" agota los intentos | El agente SSM no se registra con `LabInstanceProfile` | Entrar por SSH con `labsuser.pem`, revisar `/var/log/cloud-init-output.log` y ejecutar 01 a 04 a mano (README, sección 4.9) |
-| Grafana no abre | Cambió la IP del equipo | Volver a ejecutar `desplegar` con la nueva `ip_admin` (actualiza el Security Group) |
+| Grafana no abre | La IP pública de la EC2 cambió (se detuvo y arrancó) | Leer la IP nueva en CloudFormation > Outputs o en la consola de EC2 |
 | Targets en `DOWN` | La red `demo_andys` no existe o el caso no levantó | `docker ps` y `docker network ls` en la EC2 |
 | No llega el correo de la alarma | Suscripción SNS sin confirmar | Confirmarla antes de simular; no se puede reconstruir después |

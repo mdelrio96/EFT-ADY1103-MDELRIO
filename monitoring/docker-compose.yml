@@ -48,7 +48,7 @@ services:
     extra_hosts:
       # "host-gateway" lo traduce Docker a la IP del host en el puente.
       - "host.docker.internal:host-gateway"
-    # Publica la interfaz web; el Security Group la abre solo hacia "Mi IP".
+    # Publica la interfaz web; el Security Group abre este puerto a cualquier origen.
     ports:
       # Puerto del host : puerto del contenedor.
       - "9090:9090"
@@ -89,7 +89,7 @@ services:
     networks:
       # Red propia del stack.
       - monitoreo
-    # Publica la interfaz web; el Security Group la abre solo hacia "Mi IP".
+    # Publica la interfaz web; el Security Group abre este puerto a cualquier origen.
     ports:
       # Puerto del host : puerto del contenedor.
       - "3000:3000"

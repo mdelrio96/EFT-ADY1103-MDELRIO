@@ -34,16 +34,6 @@ on:
         type: string
         # Vacío por defecto.
         default: ""
-      # IP pública del equipo del estudiante, sin /32 (la obtiene en https://checkip.amazonaws.com).
-      ip_admin:
-        # Texto de ayuda en el formulario.
-        description: "IP pública de tu equipo, solo el número (ej. 200.1.2.3)"
-        # Campo libre.
-        type: string
-        # Obligatorio para desplegar.
-        required: false
-        # Vacío por defecto.
-        default: ""
       # Contraseña de Grafana; se enmascara en el log.
       gf_password:
         # Texto de ayuda en el formulario.
@@ -115,13 +105,13 @@ jobs:
         # Acción oficial de checkout.
         uses: actions/checkout@v4
 
-      # Oculta contraseña, IP y correo en todo el log antes de usarlos.
+      # Oculta contraseña y correo en todo el log antes de usarlos.
       # Se leen del evento con jq y no con "env:", porque GitHub imprime el bloque env del paso
       # ANTES de aplicar la máscara (así se filtró la contraseña en el run 47572651318).
       - name: Enmascarar datos del formulario
         run: |
           # Recorre los campos sensibles del formulario.
-          for campo in gf_password ip_admin correo_alertas; do
+          for campo in gf_password correo_alertas; do
             # Lee el valor desde el payload del evento, sin imprimirlo.
             valor="$(jq -r --arg c "${campo}" '.inputs[$c] // ""' "${GITHUB_EVENT_PATH}")"
             # Registra la máscara solo si el campo tiene valor.
@@ -161,20 +151,11 @@ jobs:
 
       # Crea o actualiza la pila; las etiquetas de la pila se propagan a la EC2, el disco y el SG.
       - name: Desplegar pila CloudFormation
-        # IP escrita en el formulario, pasada por variable de entorno (no se interpola en el script).
-        env:
-          # IP tal como se escribió en el formulario.
-          IP_RAW: ${{ inputs.ip_admin }}
         run: |
-          # Si la IP llegó sin máscara (sin "/"), agrega /32 para que CloudFormation la acepte.
-          IP_CIDR="${IP_RAW}"
-          case "${IP_CIDR}" in */*) ;; *) IP_CIDR="${IP_CIDR}/32" ;; esac
           # deploy crea la pila si no existe o aplica un change set si ya existe.
           aws cloudformation deploy \
             --stack-name "${PILA}" \
             --template-file infra/ec2-monitoreo.yaml \
-            --parameter-overrides \
-              "IpAdmin=${IP_CIDR}" \
             --tags \
               Proyecto=AndysMotors-Observabilidad \
               Entorno=Laboratorio \
@@ -290,7 +271,7 @@ jobs:
             echo "### Infraestructura desplegada"
             echo "1. Confirmar la suscripción SNS desde el correo de soporte."
             echo "2. Obtener la IP en CloudFormation > ${PILA} > Outputs (no se publica aquí)."
-            echo "3. Abrir Grafana en el puerto 3000 y Prometheus en el 9090 desde la IP autorizada."
+            echo "3. Abrir Grafana en el puerto 3000 y Prometheus en el 9090."
             echo "4. Entrar a la EC2 con Session Manager y seguir docs/paso-a-paso.md, fase 3."
           } >> "${GITHUB_STEP_SUMMARY}"
 
