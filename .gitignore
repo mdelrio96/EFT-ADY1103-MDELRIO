@@ -11,7 +11,12 @@ __pycache__/
 *.pyc
 # PDF de la pauta oficial (material docente, no se redistribuye).
 *.pdf
+# Video de la corrida (pesa cientos de MB; solo se versionan los GIFs recortados).
+grabacion.mp4
 # Notas internas de trabajo (no forman parte de la entrega).
 recap.md
 # Pauta oficial en Markdown (material docente, no se redistribuye).
 eft_ady1103_monitoreo_y_observabilidad.md
+
+# Documentos de trabajo local (no se entregan en el repositorio).
+docs/

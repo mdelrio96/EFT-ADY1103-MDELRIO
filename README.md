@@ -190,7 +190,13 @@ Se usan recording rules para precalcular `histogram_quantile`, que es costoso en
 
 > ![10 de 10 targets en UP](evidencias/capturas/c01-targets-up.png)
 
-> [PENDIENTE: capturas de las consultas Q1, Q4, Q6 y Q7 ejecutadas en Prometheus o Grafana, rutas esperadas `evidencias/capturas/c02-promql-cpu.png`, `c03-promql-p95.png`, `c04-promql-dependencia.png` y `c05-promql-bd-transversal.png`]
+> ![Q1: CPU de la EC2 por modo](evidencias/capturas/c02-promql-cpu.png)
+>
+> ![Q4: latencia p95 por servicio](evidencias/capturas/c03-promql-p95.png)
+>
+> ![Q6: dependencias más lentas](evidencias/capturas/c04-promql-dependencia.png)
+>
+> ![Q7: base de datos degradada de forma transversal](evidencias/capturas/c05-promql-bd-transversal.png)
 
 > ![docker stats con el consumo de memoria de los contenedores](evidencias/capturas/c06-docker-stats.png)
 
