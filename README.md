@@ -38,9 +38,9 @@ La detección dependía de que alguien notara la anomalía: pasaron 188 minutos 
 
 ### 2.2 SLA y SLO afectados
 
-Los niveles de servicio corporativos del post-mortem (§2.3) y los objetivos internos que Andys Motors fijó en la EP1 son estos:
+Los niveles de servicio corporativos del post-mortem (§2.3) y los objetivos internos de Andys Motors son estos:
 
-| Indicador (horario 09:00-19:00) | SLO corporativo | SLA (rojo bajo este valor) | Objetivo interno EP1 | Afectado por el incidente |
+| Indicador (horario 09:00-19:00) | SLO corporativo | SLA (rojo bajo este valor) | Objetivo interno | Afectado por el incidente |
 |---|---|---|---|---|
 | Disponibilidad no-5xx por plataforma | 99,5 % | 99,0 % | 99,9 % | Pagos, por los 502 del proveedor |
 | Latencia p95 por plataforma | 2 s | 3 s | 1 s | stock, agenda, CRM y pagos (`db_lenta`); pagos (`gateway_lento`) |
@@ -68,7 +68,7 @@ Los dashboards usan cuatro niveles, derivados de los SLA y SLO:
 | Latencia p95 | ≤ 1 s | 1 a 2 s | 2 a 3 s | > 3 s |
 | Éxito de agenda | ≥ 99,5 % | 99 a 99,5 % | 98 a 99 % | < 98 % |
 
-Los umbrales siguientes **no tienen datos de la EP1 ni cifras del post-mortem**. Son supuestos razonados y deben validarse contra la línea base de la simulación:
+Los umbrales siguientes **no tienen objetivos internos ni cifras del post-mortem**. Son supuestos razonados y deben validarse contra la línea base de la simulación:
 
 | Indicador | Verde | Amarillo | Rojo | Base del supuesto |
 |---|---|---|---|---|
@@ -244,7 +244,7 @@ Alarmas definidas en el script, con la justificación del umbral:
 
 | Alarma | Condición | Justificación |
 |---|---|---|
-| `AndysMotors-Agenda-Silenciosa` | Suma de `AgendamientosDescartados` ≥ 1 en 60 s | No existe en operación normal; cada evento es una reserva falsa de CLP 279.720. El periodo de 60 s, en lugar de los 300 s de la EP3, reduce el MTTD |
+| `AndysMotors-Agenda-Silenciosa` | Suma de `AgendamientosDescartados` ≥ 1 en 60 s | No existe en operación normal; cada evento es una reserva falsa de CLP 279.720. El periodo de 60 s, en lugar de 300 s, reduce el MTTD |
 | `AndysMotors-CRM-Oportunidades-Huerfanas` | Suma ≥ 1 en 60 s | La web siempre envía `cliente_id` |
 | `AndysMotors-Pagos-Fallidos` | `100 * PagosFallidos / PagosTotales` > 10, tres periodos seguidos | Lo normal es cerca de 5 %; exigir 3 de 3 evita falsos positivos con un volumen cercano a 25 pagos por minuto (SUPUESTO de volumen) |
 | `AndysMotors-Pagos-Lentos` | Suma ≥ 3 en dos periodos seguidos | Pagos sobre el SLA de 3 s |
@@ -303,9 +303,9 @@ Evidencias dinámicas. La pauta pide un GIF o video de cada dashboard reaccionan
 
 ### 4.6 FinOps: tags y costo
 
-**Tags.** La taxonomía completa está en [`finops/taxonomia-tags.md`](finops/taxonomia-tags.md). Parte de la EP4 con dos cambios: el valor `gateway` en `Plataforma` y la clave nueva `AccionCorrectiva`, que liga cada gasto con la acción del post-mortem que lo justifica. Seis claves son obligatorias (`Proyecto`, `Entorno`, `Responsable`, `CentroDeCostos`, `Plataforma`, `AccionCorrectiva`) y `Name` se aplica solo a EC2, EBS y Security Group. Se etiquetan la EC2, su volumen raíz, el Security Group, el log group, el tópico SNS, cada alarma y el dashboard. Los filtros métricos y las métricas personalizadas no admiten tags, y su costo se atribuye por el log group.
+**Tags.** La taxonomía completa está en [`finops/taxonomia-tags.md`](finops/taxonomia-tags.md). Incluye el valor `gateway` en `Plataforma` y la clave `AccionCorrectiva`, que liga cada gasto con la acción del post-mortem que lo justifica. Seis claves son obligatorias (`Proyecto`, `Entorno`, `Responsable`, `CentroDeCostos`, `Plataforma`, `AccionCorrectiva`) y `Name` se aplica solo a EC2, EBS y Security Group. Se etiquetan la EC2, su volumen raíz, el Security Group, el log group, el tópico SNS, cada alarma y el dashboard. Los filtros métricos y las métricas personalizadas no admiten tags, y su costo se atribuye por el log group.
 
-[`scripts/03_etiquetar.sh`](scripts/03_etiquetar.sh) usa la API de cada servicio porque Tag Editor falló en la EP4 por permisos del Learner Lab. [`scripts/04_auditar_tags.sh`](scripts/04_auditar_tags.sh) consulta `resourcegroupstaggingapi`, comprueba las seis claves y escribe `evidencias/auditoria_etiquetas.csv`. La auditoría detecta claves ausentes, no valores incorrectos. Activar las claves como tags de asignación de costos en Billing queda sin confirmar para el Learner Lab (TODO en la taxonomía).
+[`scripts/03_etiquetar.sh`](scripts/03_etiquetar.sh) usa la API de cada servicio porque Tag Editor falla por permisos en el Learner Lab. [`scripts/04_auditar_tags.sh`](scripts/04_auditar_tags.sh) consulta `resourcegroupstaggingapi`, comprueba las seis claves y escribe `evidencias/auditoria_etiquetas.csv`. La auditoría detecta claves ausentes, no valores incorrectos. Activar las claves como tags de asignación de costos en Billing queda sin confirmar para el Learner Lab (TODO en la taxonomía).
 
 > ![Salida de 04_auditar_tags.sh](evidencias/capturas/c17-auditoria-tags.png)
 >
@@ -319,8 +319,8 @@ Evidencias dinámicas. La pauta pide un GIF o video de cada dashboard reaccionan
 |---|---|---|
 | EC2 t3.medium (730 h x 0,0418) | 30,51 | Verificado en la tabla oficial de T3 |
 | EBS gp3, 20 GiB | 1,60 | Verificado de forma indirecta |
-| Ingesta de logs, 12,96 GB | 6,48 | Verificado; volumen SUPUESTO (18 MB/h medidos en la EP3 bajo carga, usados como cota) |
-| Almacenamiento de logs, 1,94 GB | 0,06 | Verificado; volumen SUPUESTO de la EP4 |
+| Ingesta de logs, 12,96 GB | 6,48 | Verificado; volumen SUPUESTO (18 MB/h bajo carga, usados como cota) |
+| Almacenamiento de logs, 1,94 GB | 0,06 | Verificado; volumen SUPUESTO |
 | Métricas personalizadas, 10 | 3,00 | Verificado |
 | Alarmas, 7 métricas de alarma | 0,70 | Verificado |
 | Dashboard de CloudWatch, 1 | 3,00 | Verificado de forma indirecta el 2026-12-05: la página oficial confirma 3 dashboards gratuitos y el cobro por hora; el monto sale de fuentes secundarias |
@@ -328,7 +328,7 @@ Evidencias dinámicas. La pauta pide un GIF o video de cada dashboard reaccionan
 | SNS, Prometheus, Grafana y node_exporter | 0,00 | Capa gratuita de SNS (verificación parcial) y software libre |
 | **Total** | **45,50 (≈ CLP 43.225 al mes)** | Tipo de cambio de CLP 950 por USD, SUPUESTO |
 
-El costo anual es de USD 546 (≈ CLP 518.700), unos CLP 59 por hora. Con capa gratuita bajaría a unos USD 36,15 al mes, pero en una cuenta de Learner Lab puede no aplicar, por lo que se informa como cota inferior. Como referencia de escala, el diseño B de la EP4 (30 instancias) costaba USD 635,70 al mes, unos CLP 7.246.980 al año.
+El costo anual es de USD 546 (≈ CLP 518.700), unos CLP 59 por hora. Con capa gratuita bajaría a unos USD 36,15 al mes, pero en una cuenta de Learner Lab puede no aplicar, por lo que se informa como cota inferior. Como referencia de escala, una arquitectura de producción de 30 instancias costaría USD 635,70 al mes, unos CLP 7.246.980 al año.
 
 > Costo real facturado: no disponible. El Learner Lab limita Billing y Cost Explorer (ver 4.10), así que la tabla anterior es un cálculo con los precios de la fecha de la sesión y no un gasto medido.
 
@@ -342,7 +342,7 @@ El costo anual es de USD 546 (≈ CLP 518.700), unos CLP 59 por hora. Con capa g
 | S4. Frecuencia | 1 incidente de Nivel 1 al año | SUPUESTO; el caso no informa frecuencia |
 | S5. Implementación | 40 h x CLP 25.000 = CLP 1.000.000 | SUPUESTO con el valor hora de la sala de crisis del post-mortem |
 
-Con esos supuestos, la pérdida evitada en el escenario base es de CLP 99.144.361 por incidente. Frente a un costo anual de CLP 1.518.700 (observabilidad más implementación), el ROI base es de 6.428 %. El escenario conservador considera solo ventas perdidas, una reducción del 50 % y el costo de producción de la EP4 más implementación: beneficio de CLP 70.709.220 contra CLP 8.246.980, ROI de 757 %. Un año de observabilidad de laboratorio equivale a 0,93 minutos de incidente, y a escala de producción, a 13,0 minutos. El resto de los escenarios está en [`finops/proyeccion-roi.csv`](finops/proyeccion-roi.csv).
+Con esos supuestos, la pérdida evitada en el escenario base es de CLP 99.144.361 por incidente. Frente a un costo anual de CLP 1.518.700 (observabilidad más implementación), el ROI base es de 6.428 %. El escenario conservador considera solo ventas perdidas, una reducción del 50 % y el costo de esa arquitectura de producción más implementación: beneficio de CLP 70.709.220 contra CLP 8.246.980, ROI de 757 %. Un año de observabilidad de laboratorio equivale a 0,93 minutos de incidente, y a escala de producción, a 13,0 minutos. El resto de los escenarios está en [`finops/proyeccion-roi.csv`](finops/proyeccion-roi.csv).
 
 Estos son resultados de un modelo con supuestos, no de una medición. La proyección se ajustará con el MTTD que entregue la corrida real.
 
@@ -443,7 +443,7 @@ Los riesgos de severidad alta del blueprint (§9) afectan directamente lo que se
 
 - **Punto único de falla.** Una sola EC2 aloja la aplicación, Prometheus y Grafana. Si cae, caen los tres. La alarma `Pipeline-Logs` de CloudWatch detecta esa caída desde fuera de la instancia, pero la solución es de contingencia y no de alta disponibilidad. En producción habría que separar el monitoreo (otra instancia o servicios administrados de Prometheus y Grafana), lo cual queda fuera del alcance.
 - **Sesión del Learner Lab de unas 4 horas.** La corrida final dura unos 62 minutos. Si la sesión expira o se pierde la conexión SSH, se pierde la corrida. Mitigación: sesión recién iniciada, `tmux`, prueba en seco a x12 y apagado de todas las fallas con Ctrl+C.
-- **Tag Editor falló en la EP4 por permisos.** El etiquetado se hace por la API de cada servicio. La SCP preventiva de la EP4 no se puede probar en el Learner Lab. Billing, Cost Explorer y Budgets están limitados, por lo que la proyección de costos usa precios de lista y no facturación real.
+- **Tag Editor falla por permisos en el Learner Lab.** El etiquetado se hace por la API de cada servicio. Una SCP preventiva no se puede probar en el Learner Lab. Billing, Cost Explorer y Budgets están limitados, por lo que la proyección de costos usa precios de lista y no facturación real.
 - **Red Docker externa `demo_andys` y gateway.** Prometheus resuelve los targets por nombre dentro de la red `demo_andys` del caso. Si la red tiene otro nombre, o el gateway queda fuera de ella, los targets no resuelven y el panel de Infraestructura queda sin datos. Mitigación: `docker network ls` y una captura de Status > Targets con 10 de 10 en `UP` antes de simular.
 - **Filtros métricos y suscripción SNS.** Si los filtros se crean después de iniciar la simulación o la suscripción no está confirmada, faltará evidencia de la alarma y de la notificación.
 

@@ -447,7 +447,7 @@
       "id": 6,
       "title": "Latencia p95 por plataforma (s)",
       "type": "timeseries",
-      "description": "p95 de 1 minuto. Verde ≤ 1 s (meta EP1), amarillo ≤ 2 s (SLO), naranja ≤ 3 s (SLA), rojo > 3 s. Interpolado: no hay bucket en 2 s ni 3 s.",
+      "description": "p95 de 1 minuto. Verde ≤ 1 s (meta interna), amarillo ≤ 2 s (SLO), naranja ≤ 3 s (SLA), rojo > 3 s. Interpolado: no hay bucket en 2 s ni 3 s.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -536,7 +536,7 @@
       "id": 7,
       "title": "Disponibilidad no-5xx por plataforma (%)",
       "type": "timeseries",
-      "description": "Fracción de respuestas que no son 5xx (5 min). Rojo < 99,0 % (SLA), naranja < 99,5 % (SLO), amarillo < 99,9 % (meta EP1). Pagos ronda 99,0 % por diseño del proveedor (1 % de 502).",
+      "description": "Fracción de respuestas que no son 5xx (5 min). Rojo < 99,0 % (SLA), naranja < 99,5 % (SLO), amarillo < 99,9 % (meta interna). Pagos ronda 99,0 % por diseño del proveedor (1 % de 502).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

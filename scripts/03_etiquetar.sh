@@ -2,7 +2,7 @@
 # =============================================================================
 # 03_etiquetar.sh - Etiquetado FinOps de los recursos del EFT (AC-6)
 # Aplica la taxonomía de finops/taxonomia-tags.md por la API de cada servicio
-# (Tag Editor falló en la EP4 por permisos del Learner Lab).
+# (Tag Editor falla por permisos en el Learner Lab).
 # Se ejecuta en la EC2 (rol LabInstanceProfile). Sin credenciales en el código.
 # Uso: RESPONSABLE=nombre.apellido bash scripts/03_etiquetar.sh
 # =============================================================================

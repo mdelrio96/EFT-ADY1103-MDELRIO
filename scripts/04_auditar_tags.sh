@@ -3,7 +3,7 @@
 # 04_auditar_tags.sh - Auditoría de cumplimiento de la taxonomía FinOps (AC-6)
 # Lista los recursos de los tipos del proyecto (EC2, EBS, SG, log groups, SNS,
 # alarmas) y verifica que tengan las 6 etiquetas obligatorias; el que no tiene
-# Proyecto sale como "NO". Deja un CSV en evidencias/ (mismo método que la EP4).
+# Proyecto sale como "NO". Deja un CSV en evidencias/.
 # Uso: bash scripts/04_auditar_tags.sh
 # =============================================================================
 

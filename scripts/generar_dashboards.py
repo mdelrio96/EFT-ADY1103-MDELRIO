@@ -65,7 +65,7 @@ def umbrales_invertidos(rojo_hasta, naranja_hasta, amarillo_hasta=None):
     pasos.append({"color": NARANJA, "value": rojo_hasta})
     # Si hay meta interna, el tramo SLO..meta es amarillo y luego verde.
     if amarillo_hasta is not None:
-        # Tramo amarillo: cumple el SLO pero no la meta interna EP1.
+        # Tramo amarillo: cumple el SLO pero no la meta interna.
         pasos.append({"color": AMARILLO, "value": naranja_hasta})
         # Tramo verde: cumple la meta interna.
         pasos.append({"color": VERDE, "value": amarillo_hasta})
@@ -363,14 +363,14 @@ def dash_infraestructura():
                    [q('servicio:http_latencia_p95:1m{servicio=~"$plataforma"}', "{{servicio}}")],
                    0, 8, 12, 9, "s",
                    umbral=umbrales([(1, AMARILLO), (2, NARANJA), (3, ROJO)]),
-                   descripcion="p95 de 1 minuto. Verde ≤ 1 s (meta EP1), amarillo ≤ 2 s (SLO), naranja ≤ 3 s (SLA), rojo > 3 s. Interpolado: no hay bucket en 2 s ni 3 s.",
+                   descripcion="p95 de 1 minuto. Verde ≤ 1 s (meta interna), amarillo ≤ 2 s (SLO), naranja ≤ 3 s (SLA), rojo > 3 s. Interpolado: no hay bucket en 2 s ni 3 s.",
                    opciones=OPC_TS, custom=custom_ts("segundos (p95)"), minimo=0))
     # Panel 6 (time series): disponibilidad no-5xx con semáforo 99,9 / 99,5 / 99,0.
     p.append(panel("Disponibilidad no-5xx por plataforma (%)", "timeseries",
                    [q('servicio:http_disponibilidad:ratio_rate5m{servicio=~"$plataforma"}', "{{servicio}}")],
                    12, 8, 12, 9, "percentunit",
                    umbral=umbrales_invertidos(0.99, 0.995, 0.999),
-                   descripcion="Fracción de respuestas que no son 5xx (5 min). Rojo < 99,0 % (SLA), naranja < 99,5 % (SLO), amarillo < 99,9 % (meta EP1). Pagos ronda 99,0 % por diseño del proveedor (1 % de 502).",
+                   descripcion="Fracción de respuestas que no son 5xx (5 min). Rojo < 99,0 % (SLA), naranja < 99,5 % (SLO), amarillo < 99,9 % (meta interna). Pagos ronda 99,0 % por diseño del proveedor (1 % de 502).",
                    opciones=OPC_TS, custom=custom_ts("% no-5xx"), minimo=0.95, maximo=1, decimales=2))
     # Panel 7 (time series): p95 de dependencias para aislar al proveedor externo.
     p.append(panel("p95 de llamadas a dependencias (s)", "timeseries",
@@ -752,7 +752,7 @@ def dash_cloudwatch():
         ["CWAgent", "mem_used_percent", "InstanceId", "${INSTANCE_ID}", {"stat": "Average", "label": "Memoria %"}],
         ["AndysMotors", "AgendamientosDescartados", {"yAxis": "right", "label": "Agenda descartados"}],
     ], 0, 26, 12, 6, periodo=300))
-    # Widget 12 (metric math): costo de la API PutMetricData (método EP4).
+    # Widget 12 (metric math): costo de la API PutMetricData.
     w.append(w_met("Costo API de métricas (USD, PutMetricData)", [
         [{"expression": "(m1 / 1000) * 0.01", "label": "USD", "id": "e1"}],
         ["AWS/Usage", "CallCount", "Type", "API", "Resource", "PutMetricData", "Service", "CloudWatch", "Class", "None",

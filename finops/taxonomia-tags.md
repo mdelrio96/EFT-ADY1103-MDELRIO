@@ -2,7 +2,7 @@
 
 Proyecto: EFT Andys Motors (INC-2026-1114, ADY1103). Acción correctiva AC-6.
 
-Este documento fija las etiquetas que deben llevar los recursos AWS de la solución de observabilidad. La aplica `scripts/03_etiquetar.sh` y la verifica `scripts/04_auditar_tags.sh`. La base es la taxonomía de la EP4, con dos cambios: se agrega el valor `gateway` a `Plataforma` y se crea la clave `AccionCorrectiva`. Los valores provienen del blueprint (`docs/00-blueprint-eft.md`, §7.1) y de los scripts.
+Este documento fija las etiquetas que deben llevar los recursos AWS de la solución de observabilidad. La aplica `scripts/03_etiquetar.sh` y la verifica `scripts/04_auditar_tags.sh`. Incluye el valor `gateway` en `Plataforma` y la clave `AccionCorrectiva`. Los valores son los que usan los scripts.
 
 ## Tags obligatorios
 
@@ -39,11 +39,11 @@ Los tags de las alarmas se aplican al crearlas, con `--tags` en `put-metric-alar
 | Alarma `AndysMotors-Pipeline-Logs` | `observabilidad` | AC-4 | no aplica |
 | Alarma `AndysMotors-FinOps-Ingesta-Logs` | `observabilidad` | AC-7 | no aplica |
 
-Los filtros métricos y las métricas personalizadas no admiten tags. Su costo se atribuye por el log group y por la regla de reparto de la EP4 (§8.2).
+Los filtros métricos y las métricas personalizadas no admiten tags. Su costo se atribuye por el log group.
 
 ## Cómo se aplica y se audita
 
-`03_etiquetar.sh` llama a la API de cada servicio (`ec2 create-tags`, `logs tag-resource`, `sns tag-resource`, `cloudwatch tag-resource`), porque Tag Editor falló en la EP4 por permisos del Learner Lab. Se ejecuta desde la EC2 con el rol de instancia, sin credenciales en el código:
+`03_etiquetar.sh` llama a la API de cada servicio (`ec2 create-tags`, `logs tag-resource`, `sns tag-resource`, `cloudwatch tag-resource`), porque Tag Editor falla por permisos en el Learner Lab. Se ejecuta desde la EC2 con el rol de instancia, sin credenciales en el código:
 
 ```bash
 RESPONSABLE=<nombre.apellido> bash scripts/03_etiquetar.sh
@@ -51,7 +51,7 @@ RESPONSABLE=<nombre.apellido> bash scripts/03_etiquetar.sh
 
 `04_auditar_tags.sh` consulta `resourcegroupstaggingapi get-resources` filtrando por tipo de recurso (`ec2:instance`, `ec2:volume`, `ec2:security-group`, `logs:log-group`, `sns` y `cloudwatch:alarm`), sin filtrar por el valor de `Proyecto`. Para cada recurso comprueba que existan las seis claves obligatorias y escribe `evidencias/auditoria_etiquetas.csv` con las columnas `Recurso`, `Cumple`, `Faltan`, `Plataforma` y `AccionCorrectiva`. También imprime el total de recursos auditados, los conformes y los no conformes.
 
-Limitaciones de la auditoría: solo detecta claves ausentes, no valores incorrectos. Un recurso con otros tags pero sin `Proyecto` sale como `NO`; uno que nunca tuvo ningún tag no aparece, porque la API solo conoce recursos que tienen o tuvieron alguno. El filtro por tipo no incluye el dashboard de CloudWatch, así que `AndysMotors-EFT-Unificado` queda fuera del CSV aunque `03_etiquetar.sh` lo etiqueta. La SCP de la EP4 se cita como control preventivo y no puede probarse en el Learner Lab.
+Limitaciones de la auditoría: solo detecta claves ausentes, no valores incorrectos. Un recurso con otros tags pero sin `Proyecto` sale como `NO`; uno que nunca tuvo ningún tag no aparece, porque la API solo conoce recursos que tienen o tuvieron alguno. El filtro por tipo no incluye el dashboard de CloudWatch, así que `AndysMotors-EFT-Unificado` queda fuera del CSV aunque `03_etiquetar.sh` lo etiqueta. Una SCP serviría como control preventivo, pero no puede probarse en el Learner Lab.
 
 ## Convención de nombres
 

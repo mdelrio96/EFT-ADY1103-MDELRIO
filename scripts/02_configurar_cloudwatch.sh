@@ -27,7 +27,7 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 LG="/andysmotors/plataformas"
 # Namespace de las métricas de negocio.
 NS="AndysMotors"
-# Nombre del tópico SNS (el mismo de la EP4).
+# Nombre del tópico SNS.
 TOPICO="andysmotors-alertas"
 # Nombre del dashboard unificado.
 DASH="AndysMotors-EFT-Unificado"
@@ -124,7 +124,7 @@ aws logs test-metric-filter \
 # Mensaje de avance.
 echo "[4/6] SNS"
 # Crea el tópico sin tags (idempotente: si existe, devuelve el mismo ARN).
-# Con --tags, AWS rechaza el create-topic si el tópico ya existe con otras etiquetas (caso de la EP4).
+# Con --tags, AWS rechaza el create-topic si el tópico ya existe con otras etiquetas.
 TOPIC_ARN="$(aws sns create-topic --name "${TOPICO}" --query TopicArn --output text)"
 # Aplica las etiquetas FinOps aparte; si el rol no puede etiquetar, avisa y sigue (03_etiquetar.sh reintenta).
 # shellcheck disable=SC2046  # se quiere la separación en palabras de tags_kv
