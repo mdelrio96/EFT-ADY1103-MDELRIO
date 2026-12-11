@@ -8,7 +8,7 @@ Evaluación Final Transversal ADY1103 (Monitoreo y Observabilidad), Duoc UC. Rep
 > Los resultados de ejecución que aún no existen se marcan como `PENDIENTE`; ninguna cifra medida se presenta como tal sin evidencia en `evidencias/`.  
 > Los prompts utilizados se describen en la declaración de uso de IA de este README.
 
-Convenciones del documento. **SUPUESTO** marca un dato que no proviene del post-mortem ni de mediciones y que debe validarse. `PENDIENTE` marca una evidencia que todavía no se captura. Mientras no haya una corrida en AWS, todo valor de MTTD, costo o disparo de alarma es un valor esperado según el diseño, no un resultado.
+Convenciones del documento. **SUPUESTO** marca un dato que no proviene del post-mortem ni de mediciones y que debe validarse. `PENDIENTE` marca una evidencia que todavía no existe en `evidencias/`. Desde la corrida final a x12 hay valores medidos de MTTD y disparo de alarma, con su bitácora en `evidencias/`; el costo real no está disponible en el Learner Lab y sigue siendo una estimación.
 
 ## Contenido
 
@@ -330,7 +330,7 @@ Evidencias dinámicas. La pauta pide un GIF o video de cada dashboard reaccionan
 
 El costo anual es de USD 546 (≈ CLP 518.700), unos CLP 59 por hora. Con capa gratuita bajaría a unos USD 36,15 al mes, pero en una cuenta de Learner Lab puede no aplicar, por lo que se informa como cota inferior. Como referencia de escala, el diseño B de la EP4 (30 instancias) costaba USD 635,70 al mes, unos CLP 7.246.980 al año.
 
-> [PENDIENTE: valor real facturado o estimado con AWS Pricing Calculator para contrastar con el cálculo. El Learner Lab limita Billing y Cost Explorer; ruta esperada `evidencias/capturas/`]
+> Costo real facturado: no disponible. El Learner Lab limita Billing y Cost Explorer (ver 4.10), así que la tabla anterior es un cálculo con los precios de la fecha de la sesión y no un gasto medido.
 
 **Proyección costo-beneficio.** Supuestos, todos con base en el post-mortem salvo los marcados:
 
@@ -365,11 +365,21 @@ El docente provee el script `simular_incidente.py` (repositorio `ADY1103-Activit
 
 Los montos perdidos en la simulación no se comparan con los del post-mortem: con el volumen estimado, `agenda_silenciosa` dejaría unos 2.800 agendamientos simulados sin guardar, frente a los 486 del incidente real (SUPUESTO de volumen, H11). La simulación demuestra la detección, y el post-mortem sostiene la proyección financiera.
 
-> [PENDIENTE: bitácora de la corrida final, ruta esperada `evidencias/bitacora/bitacora_incidente_<marca>.csv` y `evidencias/bitacora/trafico_*.log`]
+> Bitácora de la corrida final (a x12): [`evidencias/bitacora/bitacora_incidente_20261211-012402.csv`](evidencias/bitacora/bitacora_incidente_20261211-012402.csv). Trazas de tráfico: [`trafico_base_20261211-012402.log`](evidencias/bitacora/trafico_base_20261211-012402.log) y [`trafico_campana_20261211-012402.log`](evidencias/bitacora/trafico_campana_20261211-012402.log).
 
-> [PENDIENTE: historial de alarmas exportado, ruta esperada `evidencias/alarm_history.json`]
+> Historial de alarmas exportado (33 transiciones de CloudWatch): [`evidencias/alarm_history.json`](evidencias/alarm_history.json).
 
-> [PENDIENTE: tabla de MTTD medido (`evidencias/mttd_resultados.csv`). No se declara ningún valor mientras no exista la corrida]
+**Resultado medido** (corrida final a x12, bitácora `20261211-012402`, datos en [`evidencias/mttd_resultados.csv`](evidencias/mttd_resultados.csv)). Los minutos equivalentes multiplican los segundos por 12 y dividen entre 60, para expresarlos en tiempo del incidente.
+
+| Escenario | ON (UTC) | Detección Prometheus | Alarma CloudWatch | Minutos equivalentes (Prometheus) | Mejora frente al post-mortem |
+|---|---|---|---|---|---|
+| `agenda_silenciosa` | 01:30:02 | 45 s | 59 s | 9,0 | 20,9 veces (188 min) |
+| `db_lenta` | 01:34:27 | 80 s | sin alarma (solo Prometheus) | 16,0 | 11,8 veces |
+| `gateway_lento` | 01:37:22 | 55 s | 130 s | 11,0 | 17,1 veces |
+| `crm_huerfano` | 01:39:52 | 55 s | 67 s | 11,0 | 17,1 veces |
+| `gateway_rechazos` | 01:41:32 | 125 s | 184 s | 25,0 | 7,5 veces |
+
+La hora del correo SNS no quedó registrada en el CSV (`correo_sns_utc` vacío); la captura `c13` muestra la alarma recibida a las 22:31 (hora local) y el correo está en el historial de alarmas.
 
 ### 4.8 Estructura del repositorio
 
@@ -443,7 +453,7 @@ Otras limitaciones, de severidad media o baja, que conviene tener presentes: la 
 
 El incidente INC-2026-1114 pasó inadvertido durante 188 minutos porque los indicadores que se vigilaban, CPU y disponibilidad HTTP, estaban normales. La falla estaba en un resultado de negocio: la agenda decía guardar visitas que no guardaba. El diseño de este repositorio mueve la detección a ese nivel, con una alarma de CloudWatch sobre un log que existe solo cuando ocurre la falla y con un dashboard de Prometheus y Grafana que muestra el éxito de la agenda por sucursal.
 
-Según el diseño, el tiempo de detección esperado es de 30 a 90 segundos en Prometheus y de 1 a 3 minutos en CloudWatch, contra 188 minutos. Es una estimación con supuestos y no una medición: no se ha ejecutado la simulación en AWS. El MTTD real, los dashboards reaccionando, las alarmas disparadas y el correo de SNS siguen como `PENDIENTE` hasta que se capturen en `evidencias/`.
+Según el diseño, el tiempo de detección esperado es de 30 a 90 segundos en Prometheus y de 1 a 3 minutos en CloudWatch, contra 188 minutos. Los valores medidos en la corrida final a x12 están en la tabla de la sección 4.7; esta estimación se mantiene para comparar con lo que predijo el diseño.
 
 En términos económicos, el modelo ubica el costo de la observabilidad de laboratorio en unos USD 45,50 al mes, y el punto de equilibrio en menos de un minuto de incidente con el costo de pérdida del post-mortem. El resultado depende de supuestos explícitos (frecuencia anual, horas de implementación, reparto uniforme de la pérdida, precio del dashboard verificado solo de forma indirecta), por lo que se presenta como un orden de magnitud y no como un ROI garantizado.
 
