@@ -51,11 +51,11 @@ Con un SLO de agenda del 99 %, el presupuesto de error es el 1 % de los agendami
 
 El análisis del código del caso produjo hallazgos que cambian cómo se mide:
 
-- `http_requests_total` cuenta también `/metrics` y `/health`. Todas las consultas RED excluyen esas rutas y `/admin/fallas`; sin el filtro, la disponibilidad sale inflada y la latencia, subestimada (H2).
-- El proveedor externo devuelve 1 % de errores 502 por diseño. La disponibilidad base de Pagos ronda el 99,0 %, es decir, está bajo el SLO de 99,5 % sin que haya incidente (H4). Se documenta y no se oculta.
-- `db_lenta` se inyecta en la aplicación, no en PostgreSQL, y deja el p95 cerca de 1 s, debajo del SLO de 2 s. Por eso se usa el objetivo interno de 1 s como alerta temprana y una regla que pide 3 de las 4 plataformas con base de datos degradadas a la vez (H6, H7).
-- Los buckets del histograma de latencia no tienen borde en 2 s ni en 3 s. El p95 en esos valores se interpola, y se agrega un SLI complementario con `le="2.5"` (H3).
-- Un rechazo de pago responde 402, así que no afecta la disponibilidad 5xx. Se detecta con la métrica de negocio `pagos_total{resultado}` (H5).
+- `http_requests_total` cuenta también `/metrics` y `/health`. Todas las consultas RED excluyen esas rutas y `/admin/fallas`; sin el filtro, la disponibilidad sale inflada y la latencia, subestimada.
+- El proveedor externo devuelve 1 % de errores 502 por diseño. La disponibilidad base de Pagos ronda el 99,0 %, es decir, está bajo el SLO de 99,5 % sin que haya incidente. Se documenta y no se oculta.
+- `db_lenta` se inyecta en la aplicación, no en PostgreSQL, y deja el p95 cerca de 1 s, debajo del SLO de 2 s. Por eso se usa el objetivo interno de 1 s como alerta temprana y una regla que pide 3 de las 4 plataformas con base de datos degradadas a la vez.
+- Los buckets del histograma de latencia no tienen borde en 2 s ni en 3 s. El p95 en esos valores se interpola, y se agrega un SLI complementario con `le="2.5"`.
+- Un rechazo de pago responde 402, así que no afecta la disponibilidad 5xx. Se detecta con la métrica de negocio `pagos_total{resultado}`.
 
 ### 2.4 Umbrales de semáforo
 
@@ -122,7 +122,7 @@ Esto responde a la integración de los tres tipos de monitoreo que pide la pauta
 
 La correlación entre ellos es el argumento de fondo del incidente: la infraestructura se veía sana (en el post-mortem la CPU no superó el 46 %) mientras el negocio perdía agendas. Solo los indicadores de negocio y de logs revelan la falla, y el dashboard de costos traduce esa falla a pesos.
 
-**Decisión de red.** Prometheus se une a la red Docker del caso (`demo_andys`, declarada como externa) y a una red propia `monitoreo`, y resuelve los targets por DNS de Docker (por ejemplo `agenda-api:8083`). Se descartaron `network_mode: host`, que pierde aislamiento y publica el 9090 en todas las interfaces, y la IP privada de la instancia, que cambia en cada despliegue. El nombre de la red `demo_andys` debe comprobarse con `docker network ls` (VERIFICAR). node_exporter corre en la red del host para medir la red real de la máquina, y Prometheus lo alcanza con `host.docker.internal:9100`.
+**Decisión de red.** Prometheus se une a la red Docker del caso (`demo_andys`, declarada como externa) y a una red propia `monitoreo`, y resuelve los targets por DNS de Docker (por ejemplo `agenda-api:8083`). Se descartaron `network_mode: host`, que pierde aislamiento y publica el 9090 en todas las interfaces, y la IP privada de la instancia, que cambia en cada despliegue. El nombre de la red `demo_andys` se comprobó con `docker network ls`, y con ella Prometheus resuelve los 10 targets en `UP`. node_exporter corre en la red del host para medir la red real de la máquina, y Prometheus lo alcanza con `host.docker.internal:9100`.
 
 **Esta arquitectura es de contingencia, no de alta disponibilidad.** La EC2 es un punto único de falla (ver Sección 4.10).
 
@@ -250,7 +250,7 @@ Alarmas definidas en el script, con la justificación del umbral:
 | `AndysMotors-Pipeline-Logs` | `HeartbeatLogs` < 1 en 300 s, con datos faltantes tratados como incumplimiento | Detecta caída del agente o de la instancia; protege a las demás alarmas |
 | `AndysMotors-FinOps-Ingesta-Logs` | `IncomingBytes` > 26.640.000 por hora | Presupuesto de 12,96 GB al mes con un margen de 1,5 (IL 4.3) |
 
-El volumen de agendamientos por minuto que sustenta estos umbrales (unos 25 antes de la campaña y unos 63 después) es un SUPUESTO del blueprint (H11) que debe verificarse contra la bitácora y los `trafico_*.log`.
+El volumen de agendamientos por minuto que sustenta estos umbrales (unos 25 antes de la campaña y unos 63 después) es un SUPUESTO de diseño. El tráfico real de la corrida quedó registrado en los `trafico_*.log` y en la bitácora de `evidencias/bitacora/`.
 
 Todas las alarmas notifican al tópico SNS `andysmotors-alertas`. La suscripción de correo debe quedar en estado confirmado antes de simular.
 
@@ -304,7 +304,7 @@ Evidencias dinámicas. La pauta pide un GIF o video de cada dashboard reaccionan
 
 **Tags.** La taxonomía completa está en [`finops/taxonomia-tags.md`](finops/taxonomia-tags.md). Incluye el valor `gateway` en `Plataforma` y la clave `AccionCorrectiva`, que liga cada gasto con la acción del post-mortem que lo justifica. Seis claves son obligatorias (`Proyecto`, `Entorno`, `Responsable`, `CentroDeCostos`, `Plataforma`, `AccionCorrectiva`) y `Name` se aplica solo a EC2, EBS y Security Group. Se etiquetan la EC2, su volumen raíz, el Security Group, el log group, el tópico SNS, cada alarma y el dashboard. Los filtros métricos y las métricas personalizadas no admiten tags, y su costo se atribuye por el log group.
 
-[`scripts/03_etiquetar.sh`](scripts/03_etiquetar.sh) usa la API de cada servicio porque Tag Editor falla por permisos en el Learner Lab. [`scripts/04_auditar_tags.sh`](scripts/04_auditar_tags.sh) consulta `resourcegroupstaggingapi`, comprueba las seis claves y escribe `evidencias/auditoria_etiquetas.csv`. La auditoría detecta claves ausentes, no valores incorrectos. Activar las claves como tags de asignación de costos en Billing queda sin confirmar para el Learner Lab (TODO en la taxonomía).
+[`scripts/03_etiquetar.sh`](scripts/03_etiquetar.sh) usa la API de cada servicio porque Tag Editor falla por permisos en el Learner Lab. [`scripts/04_auditar_tags.sh`](scripts/04_auditar_tags.sh) consulta `resourcegroupstaggingapi`, comprueba las seis claves y escribe `evidencias/auditoria_etiquetas.csv`. La auditoría detecta claves ausentes, no valores incorrectos. Activar las claves como tags de asignación de costos en Billing no es posible en el Learner Lab, porque el acceso a Billing está limitado.
 
 > ![Salida de 04_auditar_tags.sh](evidencias/capturas/c17-auditoria-tags.png)
 >
@@ -343,7 +343,7 @@ El costo anual es de USD 546 (≈ CLP 518.700), unos CLP 59 por hora. Con capa g
 
 Con esos supuestos, la pérdida evitada en el escenario base es de CLP 99.144.361 por incidente. Frente a un costo anual de CLP 1.518.700 (observabilidad más implementación), el ROI base es de 6.428 %. El escenario conservador considera solo ventas perdidas, una reducción del 50 % y el costo de esa arquitectura de producción más implementación: beneficio de CLP 70.709.220 contra CLP 8.246.980, ROI de 757 %. Un año de observabilidad de laboratorio equivale a 0,93 minutos de incidente, y a escala de producción, a 13,0 minutos. El resto de los escenarios está en [`finops/proyeccion-roi.csv`](finops/proyeccion-roi.csv).
 
-Estos son resultados de un modelo con supuestos, no de una medición. La proyección se ajustará con el MTTD que entregue la corrida real.
+Estos son resultados de un modelo con supuestos, no de una medición. La corrida real (sección 4.7) respalda el supuesto S2: la detección de `agenda_silenciosa` en Prometheus tomó 45 s, equivalentes a 9,0 minutos del incidente, dentro del límite de 10 minutos.
 
 ### 4.7 Simulación y medición del MTTD
 
@@ -358,11 +358,11 @@ El docente provee el script `simular_incidente.py` (repositorio `ADY1103-Activit
 | 35 | `gateway_rechazos` ON | Negocio (pagos fallidos); alarma `Pagos-Fallidos` |
 | 48 a 58 | Apagado progresivo | Retorno a verde y correos de OK |
 
-[`scripts/medir_mttd.py`](scripts/medir_mttd.py) toma la hora UTC de cada `ON` en la bitácora, busca en Prometheus el primer instante en que se cumple la expresión de detección (sumando el `for:` de la alerta) y toma la primera transición a `ALARM` en el historial de CloudWatch. La bitácora se compara en UTC porque Amazon Linux 2023 usa UTC y el script del docente escribe también la hora local de la máquina (H10). Escribe `evidencias/mttd_resultados.csv`.
+[`scripts/medir_mttd.py`](scripts/medir_mttd.py) toma la hora UTC de cada `ON` en la bitácora, busca en Prometheus el primer instante en que se cumple la expresión de detección (sumando el `for:` de la alerta) y toma la primera transición a `ALARM` en el historial de CloudWatch. La bitácora se compara en UTC porque Amazon Linux 2023 usa UTC y el script del docente escribe también la hora local de la máquina. Escribe `evidencias/mttd_resultados.csv`.
 
-**Valor esperado según el diseño (SUPUESTO, no medido).** Prometheus entre 30 y 90 s; CloudWatch entre 1 y 3 minutos. La latencia del pipeline es tiempo real y la aceleración x6 no la afecta, de modo que el MTTD de la solución es el valor en segundos. Para compararlo con el incidente se multiplica por 6, lo que da una cota pesimista: 30 a 90 s equivalen a 3 a 9 minutos del incidente, y 1 a 3 minutos a 6 a 18 minutos, contra 188 minutos. `db_lenta` solo se detecta con Prometheus, porque no tiene alarma en CloudWatch (H6).
+**Valor esperado según el diseño (SUPUESTO, no medido).** Prometheus entre 30 y 90 s; CloudWatch entre 1 y 3 minutos. La latencia del pipeline es tiempo real y la aceleración x6 no la afecta, de modo que el MTTD de la solución es el valor en segundos. Para compararlo con el incidente se multiplica por 6, lo que da una cota pesimista: 30 a 90 s equivalen a 3 a 9 minutos del incidente, y 1 a 3 minutos a 6 a 18 minutos, contra 188 minutos. `db_lenta` solo se detecta con Prometheus, porque no tiene alarma en CloudWatch.
 
-Los montos perdidos en la simulación no se comparan con los del post-mortem: con el volumen estimado, `agenda_silenciosa` dejaría unos 2.800 agendamientos simulados sin guardar, frente a los 486 del incidente real (SUPUESTO de volumen, H11). La simulación demuestra la detección, y el post-mortem sostiene la proyección financiera.
+Los montos perdidos en la simulación no se comparan con los del post-mortem: con el volumen estimado, `agenda_silenciosa` dejaría unos 2.800 agendamientos simulados sin guardar, frente a los 486 del incidente real (SUPUESTO de volumen). La simulación demuestra la detección, y el post-mortem sostiene la proyección financiera.
 
 > Bitácora de la corrida final (a x12): [`evidencias/bitacora/bitacora_incidente_20261211-012402.csv`](evidencias/bitacora/bitacora_incidente_20261211-012402.csv). Trazas de tráfico: [`trafico_base_20261211-012402.log`](evidencias/bitacora/trafico_base_20261211-012402.log) y [`trafico_campana_20261211-012402.log`](evidencias/bitacora/trafico_campana_20261211-012402.log).
 
@@ -438,7 +438,7 @@ Antes de la corrida final se verifica: 10 de 10 targets en `UP`, filtros métric
 
 ### 4.10 Limitaciones y riesgos
 
-Los riesgos de severidad alta del blueprint (§9) afectan directamente lo que se puede demostrar:
+Los riesgos de severidad alta afectan directamente lo que se puede demostrar:
 
 - **Punto único de falla.** Una sola EC2 aloja la aplicación, Prometheus y Grafana. Si cae, caen los tres. La alarma `Pipeline-Logs` de CloudWatch detecta esa caída desde fuera de la instancia, pero la solución es de contingencia y no de alta disponibilidad. En producción habría que separar el monitoreo (otra instancia o servicios administrados de Prometheus y Grafana), lo cual queda fuera del alcance.
 - **Sesión del Learner Lab de unas 4 horas.** La corrida final dura unos 62 minutos. Si la sesión expira o se pierde la conexión SSH, se pierde la corrida. Mitigación: sesión recién iniciada, `tmux`, prueba en seco a x12 y apagado de todas las fallas con Ctrl+C.
@@ -446,7 +446,7 @@ Los riesgos de severidad alta del blueprint (§9) afectan directamente lo que se
 - **Red Docker externa `demo_andys` y gateway.** Prometheus resuelve los targets por nombre dentro de la red `demo_andys` del caso. Si la red tiene otro nombre, o el gateway queda fuera de ella, los targets no resuelven y el panel de Infraestructura queda sin datos. Mitigación: `docker network ls` y una captura de Status > Targets con 10 de 10 en `UP` antes de simular.
 - **Filtros métricos y suscripción SNS.** Si los filtros se crean después de iniciar la simulación o la suscripción no está confirmada, faltará evidencia de la alarma y de la notificación.
 
-Otras limitaciones, de severidad media o baja, que conviene tener presentes: la disponibilidad base de Pagos está bajo el SLO por el 1 % de errores del proveedor (H4); el p95 en 2 s y 3 s es aproximado por los buckets del histograma (H3); el datasource de CloudWatch en Grafana puede no obtener credenciales desde el contenedor (IMDSv2 con límite de saltos de 1), por lo que el costo en Grafana se calcula con reglas `finops:*`; y el presupuesto de memoria de la instancia es un supuesto hasta medirlo con `docker stats`.
+Otras limitaciones, de severidad media o baja, que conviene tener presentes: la disponibilidad base de Pagos está bajo el SLO por el 1 % de errores del proveedor; el p95 en 2 s y 3 s es aproximado por los buckets del histograma; el datasource de CloudWatch en Grafana puede no obtener credenciales desde el contenedor (IMDSv2 con límite de saltos de 1), por lo que el costo en Grafana se calcula con reglas `finops:*`; y la memoria no limita la instancia: `docker stats` muestra unos 376 MiB en uso entre los 11 contenedores, de 3,75 GiB disponibles (Figura 13).
 
 ## 5. Conclusiones
 
