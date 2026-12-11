@@ -142,22 +142,36 @@ El flujo sigue un mismo `request_id` de punta a punta, en siete pasos:
 7. La hora del correo se compara con la hora `ON` de `agenda_silenciosa` en la bitácora, y esa diferencia es el MTTD.
 
 > ![Paso 1: línea JSON en el log local de Agenda](evidencias/capturas/c08-trazab-1-log-local.png)
+>
+> *Figura 1. Paso 1 de la trazabilidad: línea JSON `agendamiento descartado sin persistir` en el log local de Agenda, con su `request_id`.*
 
 > ![Paso 2: la misma línea en CloudWatch Logs, consultada con filter-log-events](evidencias/capturas/c09-trazab-2-log-stream.png)
+>
+> *Figura 2. Paso 2: la misma línea buscada en CloudWatch Logs (`/andysmotors/plataformas`, stream `agenda`) con el mismo `request_id`.*
 >
 > La búsqueda en `/andysmotors/plataformas`, stream `agenda`, se hizo por terminal con `aws logs filter-log-events` y el mismo `request_id`.
 
 > ![Paso 3: test-metric-filter reconoce la línea](evidencias/capturas/c10-trazab-3-test-metric-filter.png)
+>
+> *Figura 3. Paso 3: `test-metric-filter` confirma que el patrón del filtro reconoce la línea.*
 
 > ![Paso 4: métrica AgendamientosDescartados en CloudWatch](evidencias/capturas/c11-trazab-4-metrica.png)
+>
+> *Figura 4. Paso 4: métrica `AgendamientosDescartados` en CloudWatch.*
 
 > ![Paso 5: alarma AndysMotors-Agenda-Silenciosa en ALARM](evidencias/capturas/c12-trazab-5-alarma-alarm.png)
+>
+> *Figura 5. Paso 5: alarma `AndysMotors-Agenda-Silenciosa` en estado `ALARM` (vista general de alarmas).*
 >
 > La captura muestra la vista general de alarmas de CloudWatch. El historial completo de cambios de estado está en [`evidencias/alarm_history.json`](evidencias/alarm_history.json).
 
 > ![Paso 6: correo de SNS con la alarma ALARM](evidencias/capturas/c13-trazab-6-correo-sns.png)
+>
+> *Figura 6. Paso 6: correo de SNS con el cambio `OK -> ALARM`, recibido a las 22:31 (01:31:00 UTC).*
 
 > ![Paso 7: fila ON de agenda_silenciosa en la bitácora](evidencias/capturas/c14-trazab-7-bitacora.png)
+>
+> *Figura 7. Paso 7: fila `ON` de `agenda_silenciosa` en la bitácora, con `hora_real_utc`.*
 
 ### 4.3 Stack Prometheus y Grafana
 
@@ -187,16 +201,28 @@ Se usan recording rules para precalcular `histogram_quantile`, que es costoso en
 | Q7, BD transversal | `count(servicio:http_latencia_p95:1m{servicio=~"stock\|agenda\|crm\|pagos"} > 0.5) >= 3` | `db_lenta`: tres o más plataformas con base de datos se degradan a la vez |
 
 > ![10 de 10 targets en UP](evidencias/capturas/c01-targets-up.png)
+>
+> *Figura 8. Los 10 targets de Prometheus en estado `up` antes de simular.*
 
 > ![Q1: CPU de la EC2 por modo](evidencias/capturas/c02-promql-cpu.png)
 >
+> *Figura 9. Consulta Q1: uso de CPU de la EC2 por modo.*
+>
 > ![Q4: latencia p95 por servicio](evidencias/capturas/c03-promql-p95.png)
+>
+> *Figura 10. Consulta Q4: latencia p95 por servicio (`servicio:http_latencia_p95:1m`).*
 >
 > ![Q6: dependencias más lentas](evidencias/capturas/c04-promql-dependencia.png)
 >
+> *Figura 11. Consulta Q6: las tres dependencias con mayor latencia p95 (`topk(3, destino:dependencia_latencia_p95:1m)`).*
+>
 > ![Q7: base de datos degradada de forma transversal](evidencias/capturas/c05-promql-bd-transversal.png)
+>
+> *Figura 12. Consulta Q7: base de datos degradada de forma transversal; el valor 3 indica tres servicios sobre 0,5 s.*
 
 > ![docker stats con el consumo de memoria de los contenedores](evidencias/capturas/c06-docker-stats.png)
+>
+> *Figura 13. `docker stats --no-stream`: consumo de CPU y memoria de los contenedores.*
 
 ### 4.4 Pipeline de CloudWatch y alarmas
 
@@ -232,10 +258,16 @@ Todas las alarmas notifican al tópico SNS `andysmotors-alertas`. La suscripció
 Dashboard unificado `AndysMotors-EFT-Unificado`: según el diseño, doce widgets que combinan métricas de los filtros, consultas de Logs Insights (p95 por plataforma, 5xx, agendas perdidas por sucursal, eventos críticos) y un widget de contraste entre CPU y agenda descartada, que muestra "CPU verde, negocio rojo".
 
 > ![Suscripción SNS confirmada](evidencias/capturas/c07-sns-confirmada.png)
+>
+> *Figura 14. Suscripción del tópico `andysmotors-alertas` en SNS, en estado confirmado.*
 
 > ![Dashboard unificado AndysMotors-EFT-Unificado en CloudWatch](evidencias/capturas/c15-dashboard-cloudwatch.png)
+>
+> *Figura 15. Dashboard unificado `AndysMotors-EFT-Unificado` de CloudWatch con los datos de la simulación.*
 
 > ![Alertas de Prometheus en estado firing](evidencias/capturas/c16-alertas-prometheus.png)
+>
+> *Figura 16. Prometheus, Alerts: `AgendaExitoBajoSLA` y `BaseDeDatosDegradadaTransversal` en `FIRING`; `ProveedorPagosLento` en `PENDING`.*
 
 ### 4.5 Dashboards de Grafana
 
@@ -255,14 +287,19 @@ Evidencias dinámicas. La pauta pide un GIF o video de cada dashboard reaccionan
 
 >
 > ![Dashboard de Infraestructura](evidencias/gifs/01-infraestructura.gif)
+>
+> *Figura 17. Dashboard de Infraestructura durante la simulación. El minuto y las fallas activas de cada fotograma están en `evidencias/gifs/tiempos-infra.txt`.*
 
 >
 > ![Dashboard de Negocio](evidencias/gifs/02-negocio.gif)
+>
+> *Figura 18. Dashboard de Negocio durante la simulación. El minuto y las fallas activas de cada fotograma están en `evidencias/gifs/tiempos-negocio.txt`.*
 
 >
 > ![Dashboard de Costos y Pérdidas](evidencias/gifs/03-costos-perdidas.gif)
+>
+> *Figura 19. Dashboard de Costos y Pérdidas durante la simulación. El minuto y las fallas activas de cada fotograma están en `evidencias/gifs/tiempos-costos.txt`.*
 
-Mientras los GIFs no existan, las tres imágenes anteriores aparecerán rotas en GitHub.
 
 ### 4.6 FinOps: tags y costo
 
@@ -271,6 +308,8 @@ Mientras los GIFs no existan, las tres imágenes anteriores aparecerán rotas en
 [`scripts/03_etiquetar.sh`](scripts/03_etiquetar.sh) usa la API de cada servicio porque Tag Editor falló en la EP4 por permisos del Learner Lab. [`scripts/04_auditar_tags.sh`](scripts/04_auditar_tags.sh) consulta `resourcegroupstaggingapi`, comprueba las seis claves y escribe `evidencias/auditoria_etiquetas.csv`. La auditoría detecta claves ausentes, no valores incorrectos. Activar las claves como tags de asignación de costos en Billing queda sin confirmar para el Learner Lab (TODO en la taxonomía).
 
 > ![Salida de 04_auditar_tags.sh](evidencias/capturas/c17-auditoria-tags.png)
+>
+> *Figura 20. Salida de `04_auditar_tags.sh`: auditoría de etiquetas de los recursos.*
 >
 > Detalle por recurso en [`evidencias/auditoria_etiquetas.csv`](evidencias/auditoria_etiquetas.csv), con el ID de cuenta reemplazado por `<cuenta>`.
 
