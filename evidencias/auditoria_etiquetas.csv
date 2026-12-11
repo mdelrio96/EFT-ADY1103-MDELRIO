@@ -1,0 +1,14 @@
+Recurso,Cumple,Faltan,Plataforma,AccionCorrectiva
+arn:aws:cloudwatch:us-east-1:<cuenta>:alarm:FinOps-Control-Gastos-API,NO,AccionCorrectiva,observabilidad,
+arn:aws:cloudwatch:us-east-1:<cuenta>:alarm:AndysMotors-Pagos-Lentos,SI,,pagos,AC-5
+arn:aws:sns:us-east-1:<cuenta>:RedshiftSNS,NO,Proyecto;Entorno;Responsable;CentroDeCostos;Plataforma;AccionCorrectiva,,
+arn:aws:cloudwatch:us-east-1:<cuenta>:alarm:AndysMotors-CRM-Oportunidades-Huerfanas,SI,,crm,AC-5
+arn:aws:cloudwatch:us-east-1:<cuenta>:alarm:AndysMotors-Pipeline-Logs,SI,,observabilidad,AC-4
+arn:aws:cloudwatch:us-east-1:<cuenta>:alarm:AndysMotors-Pagos-Fallidos,SI,,pagos,AC-5
+arn:aws:cloudwatch:us-east-1:<cuenta>:alarm:AndysMotors-FinOps-Ingesta-Logs,SI,,observabilidad,AC-7
+arn:aws:ec2:us-east-1:<cuenta>:security-group/sg-0f8a466edc950ebb8,SI,,multiple,AC-1
+arn:aws:ec2:us-east-1:<cuenta>:instance/i-0c663b2660e204562,SI,,multiple,AC-1
+arn:aws:ec2:us-east-1:<cuenta>:volume/vol-08d5db3d9624bae43,SI,,multiple,AC-1
+arn:aws:logs:us-east-1:<cuenta>:log-group:/andysmotors/plataformas,SI,,observabilidad,AC-4
+arn:aws:sns:us-east-1:<cuenta>:andysmotors-alertas,SI,,observabilidad,AC-5
+arn:aws:cloudwatch:us-east-1:<cuenta>:alarm:AndysMotors-Agenda-Silenciosa,SI,,agenda,AC-5
