@@ -1,0 +1,6 @@
+escenario,on_utc,deteccion_prom_utc,mttd_prom_s,alarma,alarma_utc,mttd_cw_s,correo_sns_utc,mttd_equivalente_incidente_min,mttd_postmortem_min,mejora_x
+agenda_silenciosa,2026-12-11T01:30:02+00:00,2026-12-11T01:30:47+00:00,45,AndysMotors-Agenda-Silenciosa,2026-12-11T01:31:00.825000+00:00,59,,9.0,188,20.9
+db_lenta,2026-12-11T01:34:27+00:00,2026-12-11T01:35:47+00:00,80,(solo Prometheus),,,,16.0,188,11.8
+gateway_lento,2026-12-11T01:37:22+00:00,2026-12-11T01:38:17+00:00,55,AndysMotors-Pagos-Lentos,2026-12-11T01:39:31.514000+00:00,130,,11.0,188,17.1
+crm_huerfano,2026-12-11T01:39:52+00:00,2026-12-11T01:40:47+00:00,55,AndysMotors-CRM-Oportunidades-Huerfanas,2026-12-11T01:40:58.647000+00:00,67,,11.0,188,17.1
+gateway_rechazos,2026-12-11T01:41:32+00:00,2026-12-11T01:43:37+00:00,125,AndysMotors-Pagos-Fallidos,2026-12-11T01:44:36.433000+00:00,184,,25.0,188,7.5
