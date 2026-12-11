@@ -339,7 +339,6 @@ Los montos perdidos en la simulación no se comparan con los del post-mortem: co
 ├── README.md
 ├── .github/workflows/                      validar.yml (CI en cada push) y desplegar.yml (despliegue manual)
 ├── infra/                                  ec2-monitoreo.yaml, plantilla CloudFormation de la EC2
-│   └── diagramas/                          arquitectura y flujo (.drawio, .png, .svg) y _gen/ con los generadores
 ├── monitoring/                             docker-compose, .env.example, prometheus.yml y reglas
 ├── grafana/                                provisioning y los tres dashboards
 ├── cloudwatch/                             agente (json y explicación) y dashboard unificado
