@@ -6,7 +6,7 @@ Evaluación Final Transversal ADY1103 (Monitoreo y Observabilidad), Duoc UC. Rep
 > Este proyecto se desarrolló con asistencia de Claude Code (Anthropic), usado para el diseño de la arquitectura, la generación de código y configuración (Prometheus, Grafana, scripts, diagramas) y la redacción de la documentación.  
 > El autor revisó el contenido, decidió qué se conserva y es responsable de lo entregado.  
 > Los resultados de ejecución que aún no existen se marcan como `PENDIENTE`; ninguna cifra medida se presenta como tal sin evidencia en `evidencias/`.  
-> Los prompts utilizados están transcritos en [`docs/prompts-ia.md`](docs/prompts-ia.md).
+> Los prompts utilizados se describen en la declaración de uso de IA de este README.
 
 Convenciones del documento. **SUPUESTO** marca un dato que no proviene del post-mortem ni de mediciones y que debe validarse. `PENDIENTE` marca una evidencia que todavía no se captura. Mientras no haya una corrida en AWS, todo valor de MTTD, costo o disparo de alarma es un valor esperado según el diseño, no un resultado.
 
@@ -26,7 +26,7 @@ Andys Motors es una empresa chilena del rubro automotriz con sucursales en Santi
 
 El incidente INC-2026-1114, llamado "Sábado de agendas fantasma", fue de Nivel 1. La plataforma de agenda respondía 201 al cliente sin guardar la visita en la base de datos. Ningún indicador técnico se puso rojo: CPU, balanceador y disponibilidad HTTP seguían normales. El post-mortem del docente registra un MTTD de 188 minutos (3 h 08 min), un MTTR de 278 minutos y pérdidas por CLP 154.843.440, de las cuales CLP 141.418.440 corresponden a ventas perdidas. También quedaron 38 reseñas de una estrella, que no se valorizan.
 
-Este repositorio contiene la respuesta de ingeniería a ese incidente: una sola instancia EC2 con el caso, un stack Prometheus y Grafana para el tiempo real, y un pipeline de CloudWatch (logs, filtros métricos, alarmas y SNS) que notifica a soporte. Se agregan tres dashboards (Infraestructura, Negocio y Costos y Pérdidas), una taxonomía de tags FinOps y una proyección de costo-beneficio. El diseño completo y su justificación están en [`docs/00-blueprint-eft.md`](docs/00-blueprint-eft.md).
+Este repositorio contiene la respuesta de ingeniería a ese incidente: una sola instancia EC2 con el caso, un stack Prometheus y Grafana para el tiempo real, y un pipeline de CloudWatch (logs, filtros métricos, alarmas y SNS) que notifica a soporte. Se agregan tres dashboards (Infraestructura, Negocio y Costos y Pérdidas), una taxonomía de tags FinOps y una proyección de costo-beneficio.
 
 ## 2. Planteamiento del problema
 
@@ -50,7 +50,7 @@ Con un SLO de agenda del 99 %, el presupuesto de error es el 1 % de los agendami
 
 ### 2.3 Hallazgos que condicionan el diseño
 
-El análisis del código del caso (`docs/00-blueprint-eft.md`, §0) produjo hallazgos que cambian cómo se mide:
+El análisis del código del caso produjo hallazgos que cambian cómo se mide:
 
 - `http_requests_total` cuenta también `/metrics` y `/health`. Todas las consultas RED excluyen esas rutas y `/admin/fallas`; sin el filtro, la disponibilidad sale inflada y la latencia, subestimada (H2).
 - El proveedor externo devuelve 1 % de errores 502 por diseño. La disponibilidad base de Pagos ronda el 99,0 %, es decir, está bajo el SLO de 99,5 % sin que haya incidente (H4). Se documenta y no se oculta.
@@ -129,9 +129,7 @@ La correlación entre ellos es el argumento de fondo del incidente: la infraestr
 
 ### 4.2 Flujo de trazabilidad de la métrica personalizada
 
-![Flujo de trazabilidad en AWS](docs/diagramas/flujo-trazabilidad-aws.png)
 
-Diagrama editable: [`docs/diagramas/flujo-trazabilidad-aws.drawio`](docs/diagramas/flujo-trazabilidad-aws.drawio).
 
 El flujo sigue un mismo `request_id` de punta a punta, en siete pasos:
 
@@ -264,7 +262,7 @@ Evidencias dinámicas. La pauta pide un GIF o video de cada dashboard reaccionan
 >
 > ![Dashboard de Costos y Pérdidas](evidencias/gifs/03-costos-perdidas.gif)
 
-Mientras los GIFs no existan, las tres imágenes anteriores aparecerán rotas en GitHub. Pasos de captura en [`docs/guia-evidencias-y-gifs.md`](docs/guia-evidencias-y-gifs.md).
+Mientras los GIFs no existan, las tres imágenes anteriores aparecerán rotas en GitHub.
 
 ### 4.6 FinOps: tags y costo
 
@@ -341,13 +339,6 @@ Los montos perdidos en la simulación no se comparan con los del post-mortem: co
 ├── README.md
 ├── .github/workflows/                      validar.yml (CI en cada push) y desplegar.yml (despliegue manual)
 ├── infra/                                  ec2-monitoreo.yaml, plantilla CloudFormation de la EC2
-├── docs/
-│   ├── paso-a-paso.md                      orden de tareas del estudiante, de GitHub a la entrega
-│   ├── 00-blueprint-eft.md                 diseño completo y trazabilidad AC-1..AC-7
-│   ├── guia-evidencias-y-gifs.md           cómo capturar cada evidencia
-│   ├── guion-presentacion.md               guion de la defensa oral
-│   ├── presentacion-ejecutiva.pptx         diapositivas de la defensa (12, con notas del orador)
-│   ├── prompts-ia.md                       prompts de IA utilizados (anexo de la declaración)
 │   └── diagramas/                          arquitectura y flujo (.drawio, .png, .svg) y _gen/ con los generadores
 ├── monitoring/                             docker-compose, .env.example, prometheus.yml y reglas
 ├── grafana/                                provisioning y los tres dashboards
@@ -359,7 +350,7 @@ Los montos perdidos en la simulación no se comparan con los del post-mortem: co
 
 ### 4.9 Cómo reproducir
 
-La vía recomendada es la pipeline de GitHub Actions. [`validar.yml`](.github/workflows/validar.yml) revisa la configuración en cada push sin tocar AWS. [`desplegar.yml`](.github/workflows/desplegar.yml) se ejecuta a mano y tiene dos opciones. `desplegar` crea la pila [`infra/ec2-monitoreo.yaml`](infra/ec2-monitoreo.yaml) y ejecuta los scripts 01 a 04 dentro de la EC2 por SSM. `destruir` limpia y borra la pila. Como el Learner Lab no permite crear roles IAM, la pipeline usa las credenciales temporales del laboratorio como secretos y hay que renovarlas en cada sesión. El orden completo de tareas, con las capturas en su momento, está en [`docs/paso-a-paso.md`](docs/paso-a-paso.md).
+La vía recomendada es la pipeline de GitHub Actions. [`validar.yml`](.github/workflows/validar.yml) revisa la configuración en cada push sin tocar AWS. [`desplegar.yml`](.github/workflows/desplegar.yml) se ejecuta a mano y tiene dos opciones. `desplegar` crea la pila [`infra/ec2-monitoreo.yaml`](infra/ec2-monitoreo.yaml) y ejecuta los scripts 01 a 04 dentro de la EC2 por SSM. `destruir` limpia y borra la pila. Como el Learner Lab no permite crear roles IAM, la pipeline usa las credenciales temporales del laboratorio como secretos y hay que renovarlas en cada sesión. 
 
 La ejecución manual, sin pipeline, queda como respaldo. Requisitos: una EC2 `t3.medium` con Amazon Linux 2023, Docker y Compose, el rol `LabInstanceProfile`, y el repositorio del caso clonado (variable `CASO_DIR`). La región se define en `${AWS_REGION}`; los precios de FinOps corresponden a `us-east-1`. Los scripts no contienen credenciales.
 
