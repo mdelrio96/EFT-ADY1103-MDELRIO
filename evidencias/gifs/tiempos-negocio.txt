@@ -1,0 +1,36 @@
+img_001.png  minuto 00:20 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_002.png  minuto 00:44 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_003.png  minuto 01:24 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_004.png  minuto 02:58 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_005.png  minuto 04:10 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_006.png  minuto 05:24 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_007.png  minuto 06:28 de la simulacion  |  fallas activas: agenda
+img_008.png  minuto 08:04 de la simulacion  |  fallas activas: agenda
+img_009.png  minuto 09:08 de la simulacion  |  fallas activas: agenda
+img_010.png  minuto 15:50 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento
+img_011.png  minuto 16:18 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano
+img_012.png  minuto 16:52 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano
+img_013.png  minuto 17:12 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano
+img_014.png  minuto 18:18 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano, gateway_rechazos
+img_015.png  minuto 19:46 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano, gateway_rechazos
+img_016.png  minuto 20:30 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano, gateway_rechazos
+img_017.png  minuto 20:50 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano, gateway_rechazos
+img_018.png  minuto 21:14 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano, gateway_rechazos
+img_019.png  minuto 21:58 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano, gateway_rechazos
+img_020.png  minuto 22:18 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano, gateway_rechazos
+img_021.png  minuto 22:42 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano, gateway_rechazos
+img_022.png  minuto 23:22 de la simulacion  |  fallas activas: agenda, db_lenta, gateway_lento, crm_huerfano, gateway_rechazos
+img_023.png  minuto 24:12 de la simulacion  |  fallas activas: agenda, gateway_lento, crm_huerfano, gateway_rechazos
+img_024.png  minuto 24:56 de la simulacion  |  fallas activas: agenda, gateway_lento, crm_huerfano, gateway_rechazos
+img_025.png  minuto 25:48 de la simulacion  |  fallas activas: agenda, crm_huerfano, gateway_rechazos
+img_026.png  minuto 26:26 de la simulacion  |  fallas activas: agenda, crm_huerfano, gateway_rechazos
+img_027.png  minuto 27:10 de la simulacion  |  fallas activas: agenda, crm_huerfano
+img_028.png  minuto 27:52 de la simulacion  |  fallas activas: agenda, crm_huerfano
+img_029.png  minuto 28:26 de la simulacion  |  fallas activas: agenda
+img_030.png  minuto 29:22 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_031.png  minuto 29:42 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_032.png  minuto 30:42 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_033.png  minuto 31:06 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_034.png  minuto 32:04 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_035.png  minuto 32:40 de la simulacion  |  fallas activas: ninguna (operacion normal)
+img_036.png  minuto 33:00 de la simulacion  |  fallas activas: ninguna (operacion normal)
