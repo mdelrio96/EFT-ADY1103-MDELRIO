@@ -2,13 +2,12 @@
 
 Evaluación Final Transversal ADY1103 (Monitoreo y Observabilidad), Duoc UC. Repositorio: https://github.com/mdelrio96/EFT-ADY1103-MDELRIO
 
-> **Declaración de uso de IA**  
-> Este proyecto se desarrolló con asistencia de Claude Code (Anthropic), usado para el diseño de la arquitectura, la generación de código y configuración (Prometheus, Grafana, scripts, diagramas) y la redacción de la documentación.  
-> El autor revisó el contenido, decidió qué se conserva y es responsable de lo entregado.  
-> Los resultados de ejecución que aún no existen se marcan como `PENDIENTE`; ninguna cifra medida se presenta como tal sin evidencia en `evidencias/`.  
-> Los prompts utilizados se describen en la declaración de uso de IA de este README.
-
-Convenciones del documento. **SUPUESTO** marca un dato que no proviene del post-mortem ni de mediciones y que debe validarse. `PENDIENTE` marca una evidencia que todavía no existe en `evidencias/`. Desde la corrida final a x12 hay valores medidos de MTTD y disparo de alarma, con su bitácora en `evidencias/`; el costo real no está disponible en el Learner Lab y sigue siendo una estimación.
+> **Declaración de uso de IA**
+> 
+> - **Herramienta:** Claude Code (Anthropic).
+> - **Propósito de uso:** Apoyo en el diseño de la arquitectura de observabilidad para el incidente `INC-2026-1114`, generación de configuraciones (Prometheus, Grafana, CloudWatch, CloudFormation y GitHub Actions), creación de scripts de automatización y medición de MTTD, estimaciones FinOps y redacción de la documentación técnica.
+> - **Prompt base utilizado:** *"Con base en el post-mortem del incidente INC-2026-1114 de Andys Motors (ADY1103), ayúdame a diseñar e implementar una solución de observabilidad en una instancia EC2 (t3.medium) en AWS Learner Lab que cubra las 7 acciones correctivas: configura Prometheus, Grafana y node_exporter con consultas PromQL, recording rules, alertas y tres dashboards (Infraestructura, Negocio y Costos/Pérdidas); arma el pipeline de CloudWatch Logs con filtros métricos, alarmas, dashboard unificado y notificaciones SNS; crea los scripts de despliegue, etiquetado FinOps, auditoría y medición de MTTD; y redacta la documentación técnica en el README.md dejando explícitos los supuestos y resultados medidos."*
+> - **Responsabilidad:** El autor revisó, adaptó, ejecutó y validó la solución en el entorno de simulación, siendo responsable íntegro de la entrega y de las evidencias alojadas en `evidencias/`.
 
 ## Contenido
 
