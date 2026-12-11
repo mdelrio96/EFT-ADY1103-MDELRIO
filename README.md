@@ -143,19 +143,23 @@ El flujo sigue un mismo `request_id` de punta a punta, en siete pasos:
 6. SNS envía el correo a soporte.
 7. La hora del correo se compara con la hora `ON` de `agenda_silenciosa` en la bitácora, y esa diferencia es el MTTD.
 
-> [PENDIENTE: captura de la línea JSON en el log local, ruta esperada `evidencias/capturas/c08-trazab-1-log-local.png`]
+> ![Paso 1: línea JSON en el log local de Agenda](evidencias/capturas/c08-trazab-1-log-local.png)
 
-> [PENDIENTE: captura del log stream `agenda` en CloudWatch Logs con el mismo `request_id`, ruta esperada `evidencias/capturas/c09-trazab-2-log-stream.png`]
+> ![Paso 2: la misma línea en CloudWatch Logs, consultada con filter-log-events](evidencias/capturas/c09-trazab-2-log-stream.png)
+>
+> La búsqueda en `/andysmotors/plataformas`, stream `agenda`, se hizo por terminal con `aws logs filter-log-events` y el mismo `request_id`.
 
-> [PENDIENTE: captura de la salida de `test-metric-filter`, ruta esperada `evidencias/capturas/c10-trazab-3-test-metric-filter.png`]
+> ![Paso 3: test-metric-filter reconoce la línea](evidencias/capturas/c10-trazab-3-test-metric-filter.png)
 
-> [PENDIENTE: captura del gráfico de la métrica `AgendamientosDescartados`, ruta esperada `evidencias/capturas/c11-trazab-4-metrica.png`]
+> ![Paso 4: métrica AgendamientosDescartados en CloudWatch](evidencias/capturas/c11-trazab-4-metrica.png)
 
-> [PENDIENTE: captura de la alarma en estado `ALARM` con su historial, ruta esperada `evidencias/capturas/c12-trazab-5-alarma-alarm.png`]
+> ![Paso 5: alarma AndysMotors-Agenda-Silenciosa en ALARM](evidencias/capturas/c12-trazab-5-alarma-alarm.png)
+>
+> La captura muestra la vista general de alarmas de CloudWatch. El historial completo de cambios de estado está en [`evidencias/alarm_history.json`](evidencias/alarm_history.json).
 
-> [PENDIENTE: captura del correo SNS con la cabecera de hora, ruta esperada `evidencias/capturas/c13-trazab-6-correo-sns.png`]
+> ![Paso 6: correo de SNS con la alarma ALARM](evidencias/capturas/c13-trazab-6-correo-sns.png)
 
-> [PENDIENTE: captura de la fila `ON` de `agenda_silenciosa` en la bitácora, ruta esperada `evidencias/capturas/c14-trazab-7-bitacora.png`]
+> ![Paso 7: fila ON de agenda_silenciosa en la bitácora](evidencias/capturas/c14-trazab-7-bitacora.png)
 
 ### 4.3 Stack Prometheus y Grafana
 
@@ -184,11 +188,11 @@ Se usan recording rules para precalcular `histogram_quantile`, que es costoso en
 | Q6, dependencia lenta | `topk(3, destino:dependencia_latencia_p95:1m)` | `gateway_lento`: la dependencia de pagos hacia el proveedor sube a 3-8 s sin que cambie la CPU |
 | Q7, BD transversal | `count(servicio:http_latencia_p95:1m{servicio=~"stock\|agenda\|crm\|pagos"} > 0.5) >= 3` | `db_lenta`: tres o más plataformas con base de datos se degradan a la vez |
 
-> [PENDIENTE: captura de Status > Targets con 10 de 10 en estado UP, ruta esperada `evidencias/capturas/c01-targets-up.png`]
+> ![10 de 10 targets en UP](evidencias/capturas/c01-targets-up.png)
 
 > [PENDIENTE: capturas de las consultas Q1, Q4, Q6 y Q7 ejecutadas en Prometheus o Grafana, rutas esperadas `evidencias/capturas/c02-promql-cpu.png`, `c03-promql-p95.png`, `c04-promql-dependencia.png` y `c05-promql-bd-transversal.png`]
 
-> [PENDIENTE: captura de `docker stats` con el consumo de memoria de la instancia, ruta esperada `evidencias/capturas/c06-docker-stats.png`. El presupuesto de unos 2,4 GB sobre 4 GiB es un SUPUESTO del diseño]
+> ![docker stats con el consumo de memoria de los contenedores](evidencias/capturas/c06-docker-stats.png)
 
 ### 4.4 Pipeline de CloudWatch y alarmas
 
@@ -223,11 +227,11 @@ Todas las alarmas notifican al tópico SNS `andysmotors-alertas`. La suscripció
 
 Dashboard unificado `AndysMotors-EFT-Unificado`: según el diseño, doce widgets que combinan métricas de los filtros, consultas de Logs Insights (p95 por plataforma, 5xx, agendas perdidas por sucursal, eventos críticos) y un widget de contraste entre CPU y agenda descartada, que muestra "CPU verde, negocio rojo".
 
-> [PENDIENTE: captura de la suscripción SNS en estado Confirmed, ruta esperada `evidencias/capturas/c07-sns-confirmada.png`]
+> ![Suscripción SNS confirmada](evidencias/capturas/c07-sns-confirmada.png)
 
-> [PENDIENTE: captura del dashboard unificado de CloudWatch con datos de la simulación, ruta esperada `evidencias/capturas/c15-dashboard-cloudwatch.png`]
+> ![Dashboard unificado AndysMotors-EFT-Unificado en CloudWatch](evidencias/capturas/c15-dashboard-cloudwatch.png)
 
-> [PENDIENTE: captura de la sección Status > Alerts de Prometheus con las reglas disparadas, ruta esperada `evidencias/capturas/c16-alertas-prometheus.png`]
+> ![Alertas de Prometheus en estado firing](evidencias/capturas/c16-alertas-prometheus.png)
 
 ### 4.5 Dashboards de Grafana
 
@@ -245,15 +249,12 @@ El valor en CLP de cada falla viene de las recording rules `perdida:agenda_clp:r
 
 Evidencias dinámicas. La pauta pide un GIF o video de cada dashboard reaccionando al incidente simulado:
 
-> [PENDIENTE: GIF del dashboard de Infraestructura durante la simulación, ruta esperada `evidencias/gifs/01-infraestructura.gif`]
 >
 > ![Dashboard de Infraestructura](evidencias/gifs/01-infraestructura.gif)
 
-> [PENDIENTE: GIF del dashboard de Negocio durante la simulación, ruta esperada `evidencias/gifs/02-negocio.gif`]
 >
 > ![Dashboard de Negocio](evidencias/gifs/02-negocio.gif)
 
-> [PENDIENTE: GIF del dashboard de Costos y Pérdidas durante la simulación, ruta esperada `evidencias/gifs/03-costos-perdidas.gif`]
 >
 > ![Dashboard de Costos y Pérdidas](evidencias/gifs/03-costos-perdidas.gif)
 
@@ -265,7 +266,9 @@ Mientras los GIFs no existan, las tres imágenes anteriores aparecerán rotas en
 
 [`scripts/03_etiquetar.sh`](scripts/03_etiquetar.sh) usa la API de cada servicio porque Tag Editor falló en la EP4 por permisos del Learner Lab. [`scripts/04_auditar_tags.sh`](scripts/04_auditar_tags.sh) consulta `resourcegroupstaggingapi`, comprueba las seis claves y escribe `evidencias/auditoria_etiquetas.csv`. La auditoría detecta claves ausentes, no valores incorrectos. Activar las claves como tags de asignación de costos en Billing queda sin confirmar para el Learner Lab (TODO en la taxonomía).
 
-> [PENDIENTE: captura de la salida de `04_auditar_tags.sh` y del CSV de auditoría, ruta esperada `evidencias/capturas/c17-auditoria-tags.png` y `evidencias/auditoria_etiquetas.csv`]
+> ![Salida de 04_auditar_tags.sh](evidencias/capturas/c17-auditoria-tags.png)
+>
+> Detalle por recurso en [`evidencias/auditoria_etiquetas.csv`](evidencias/auditoria_etiquetas.csv), con el ID de cuenta reemplazado por `<cuenta>`.
 
 **Costo mensual proyectado.** Cálculo 24x7 (730 h), sin capa gratuita, a partir de precios de lista en us-east-1 consultados el 2026-12-02 (detalle en [`finops/costo-observabilidad.csv`](finops/costo-observabilidad.csv)):
 
@@ -345,7 +348,7 @@ Los montos perdidos en la simulación no se comparan con los del post-mortem: co
 ├── cloudwatch/                             agente (json y explicación) y dashboard unificado
 ├── finops/                                 taxonomía de tags y dos CSV de costos y ROI
 ├── scripts/                                01 a 04, 99, generar_dashboards.py y medir_mttd.py
-└── evidencias/                             bitacora/, capturas/ y gifs/ (hoy vacías)
+└── evidencias/                             bitacora/, capturas/ y gifs/ de la corrida final
 ```
 
 ### 4.9 Cómo reproducir
@@ -377,8 +380,7 @@ python3 <ruta al repo docente>/eft/scripts/simular_incidente.py --salida evidenc
 # 6. Medición del MTTD
 # Sin --alarm-name: exporta el historial de todas las alarmas, incluidas las cuatro que usa medir_mttd.py
 # (Agenda-Silenciosa, Pagos-Lentos, CRM-Oportunidades-Huerfanas y Pagos-Fallidos)
-aws cloudwatch describe-alarm-history --alarm-types MetricAlarm --history-item-type StateUpdate \
-  --start-date <inicio_utc> --end-date <fin_utc> --output json > evidencias/alarm_history.json
+aws cloudwatch describe-alarm-history --alarm-types MetricAlarm --history-item-type StateUpdate --output json > evidencias/alarm_history.json
 python3 scripts/medir_mttd.py --bitacora evidencias/bitacora/bitacora_incidente_<marca>.csv \
   --historial evidencias/alarm_history.json --prometheus http://localhost:9090
 
